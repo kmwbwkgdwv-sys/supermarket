@@ -19,13 +19,14 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/market.css">
   <script type="importmap">
   {
     "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      "three": "./vendor/three/build/three.module.js",
+      "three/addons/": "./vendor/three/examples/jsm/"
     }
   }
   </script>
@@ -39,7 +40,7 @@
   <div id="toasts"></div>
   <div id="rotate" class="rotate"><div class="rot-phone">📱</div><div class="rot-title">横向きにしてね</div><div class="rot-sub">このゲームは横画面専用です</div></div>
   <div id="boot" class="boot">
-    <div class="boot-badge">🛒</div>
+    <img class="boot-badge" src="icons/icon-192.png" alt="">
     <div class="boot-title">マートメイツ</div>
     <div class="boot-sub">みんなでスーパー経営</div>
     <div class="bar"><i></i></div>

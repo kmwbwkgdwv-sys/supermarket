@@ -1,4 +1,5 @@
 // ===== キャンバスで描くテクスチャ類（色・法線・粗さ） =====
+import { printLabel } from './packaging.js';
 import * as THREE from 'three';
 import { mulberry32 } from './util.js';
 
@@ -389,20 +390,16 @@ export function signTexture(text, { w = 1024, h = 256, bg = '#ff6b35', fg = '#ff
 }
 
 // 値札（棚のレール用）
-const tagCache = new Map();
 export function priceTagTexture(icon, price, warn, name = '') {
-  const key = icon + price + (warn ? 'w' : '') + name;
-  if (tagCache.has(key)) return tagCache.get(key);
   const t = canvasTex(256, 128, (g, w, h) => {
     g.fillStyle = warn ? '#ffe4e4' : '#fffef7'; g.fillRect(0, 0, w, h);
     g.fillStyle = warn ? '#e53935' : '#ffcf26'; g.fillRect(0, 0, w, 26);
-    g.fillStyle = '#333'; g.font = `700 18px ${SANS}`; g.textBaseline = 'middle'; g.fillText((name || '').slice(0, 10), 10, 14);
+    g.fillStyle = warn ? '#fff' : '#182a31'; g.font = `900 22px ${SANS}`; g.textBaseline = 'middle'; g.fillText(name, 9, 13, 234);
     emoji(g, icon, 34, 78, 46);
     g.fillStyle = '#111'; fitText(g, '¥' + price.toLocaleString(), 170, 62, 900, SANS); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText('¥' + price.toLocaleString(), w - 10, 80);
     g.fillStyle = '#888'; g.font = `500 12px ${SANS}`; g.fillText('税込', w - 12, 116);
     for (let i = 0; i < 26; i++) { g.fillStyle = i % 3 ? '#222' : '#fff'; g.fillRect(70 + i * 2.4, 104, i % 4 ? 1.2 : 2, 18); }
   });
-  tagCache.set(key, t);
   return t;
 }
 
@@ -426,8 +423,8 @@ export function labelTexture(p, variant = 'wrap') {
   const key = p.id + variant + p.color;
   if (labelCache.has(key)) return labelCache.get(key);
   // 最高画質ではラベルを高解像度で描く（文字やバーコードがくっきり）
-  const k = UQ ? 2 : HQ ? 1 : 0.75;
-  const W = Math.round((variant === 'wrap' ? 512 : 256) * k), H = Math.round((variant === 'wrap' ? 256 : variant === 'tall' ? 384 : 256) * k);
+  const k = UQ ? 1.5 : HQ ? 1 : 0.625;
+  const W = Math.round((variant === 'wrap' ? 768 : 256) * k), H = Math.round((variant === 'wrap' ? 256 : variant === 'tall' ? 384 : 256) * k);
   const t = canvasTex(W, H, (g, w, h) => drawLabel(g, w, h, p, variant));
   labelCache.set(key, t);
   return t;
@@ -438,57 +435,8 @@ function barcode(g, x, y, w, h) {
   let cx = x; g.fillStyle = '#111';
   while (cx < x + w) { const bw = 0.8 + r() * 2.2; if (r() < 0.55) g.fillRect(cx, y, bw, h); cx += bw + 0.8; }
 }
-function drawLabel(g, w, h, p, variant) {
-  const c = p.color, brand = BRANDS[p.id] || 'MART';
-  const hsl = hexToHsl(c);
-  const light = hsl.l > 0.6;
-  const fg = light ? '#262626' : '#ffffff';
-  const dark = shade(c, -0.22), lite = shade(c, 0.18);
-  // 背景：グラデーション＋光沢
-  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, lite); gr.addColorStop(0.55, c); gr.addColorStop(1, dark);
-  g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  if (variant === 'wrap') {
-    // 円柱用：中央が正面
-    const cx = w * 0.5;
-    g.fillStyle = 'rgba(255,255,255,0.14)'; for (let x = 0; x < w; x += 22) g.fillRect(x, 0, 8, h);
-    g.fillStyle = dark; g.fillRect(0, h * 0.78, w, h * 0.22);
-    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(cx, h * 0.46, w * 0.2, h * 0.34, 0, 0, 7); g.fill();
-    g.strokeStyle = shade(c, -0.3); g.lineWidth = 4; g.stroke();
-    g.save(); g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = 10; g.shadowOffsetY = 4; emoji(g, p.icon, cx, h * 0.46, h * 0.36); g.restore();
-    g.fillStyle = '#fff'; fitText(g, p.name, w * 0.42, h * 0.13, 900, SANS); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.name, cx, h * 0.89);
-    g.fillStyle = fg; fitText(g, brand, w * 0.22, h * 0.15, 900, SERIF); g.fillText(brand, w * 0.18, h * 0.38); g.fillText(brand, w * 0.82, h * 0.38);
-    g.fillStyle = light ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.85)'; g.font = `700 ${h * 0.07}px ${SANS}`; g.fillText('内容量 ' + (NET[p.id] || ''), w * 0.18, h * 0.55); g.fillText('内容量 ' + (NET[p.id] || ''), w * 0.82, h * 0.55);
-    barcode(g, w * 0.04, h * 0.6, w * 0.08, h * 0.12);
-    const sh = g.createLinearGradient(0, 0, w, 0); sh.addColorStop(0.35, 'rgba(255,255,255,0)'); sh.addColorStop(0.45, 'rgba(255,255,255,0.22)'); sh.addColorStop(0.5, 'rgba(255,255,255,0)');
-    g.fillStyle = sh; g.fillRect(0, 0, w, h);
-    return;
-  }
-  // 箱・袋の正面用
-  g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.arc(w * 0.9, h * 0.08, w * 0.55, 0, 7); g.fill();
-  // ブランド帯
-  g.fillStyle = dark; rr(g, w * 0.08, h * 0.04, w * 0.84, h * 0.13, h * 0.03); g.fill();
-  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  fitText(g, brand, w * 0.78, h * 0.1, 900, SERIF); g.fillText(brand, w / 2, h * 0.105);
-  if (p.id === 'pizza') {
-    g.fillStyle = '#e9c46a'; g.beginPath(); g.arc(w / 2, h * 0.55, w * 0.33, 0, 7); g.fill();
-    g.fillStyle = '#c8331f'; g.beginPath(); g.arc(w / 2, h * 0.55, w * 0.28, 0, 7); g.fill();
-    g.fillStyle = '#fff1bd'; for (let i = 0; i < 12; i++) { g.beginPath(); g.arc(w / 2 + Math.cos(i * 2.4) * w * 0.18, h * 0.55 + Math.sin(i * 2.4) * w * 0.18, w * 0.03, 0, 7); g.fill(); }
-    g.fillStyle = '#8f1d1f'; for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(w / 2 + Math.cos(i * 0.9 + 0.4) * w * 0.13, h * 0.55 + Math.sin(i * 0.9 + 0.4) * w * 0.13, w * 0.035, 0, 7); g.fill(); }
-    g.fillStyle = '#3c8d2f'; for (let i = 0; i < 9; i++) { g.save(); g.translate(w / 2 + Math.cos(i * 1.7) * w * 0.2, h * 0.55 + Math.sin(i * 1.7) * w * 0.2); g.rotate(i); g.fillRect(-4, -2, 8, 4); g.restore(); }
-  } else {
-    // 商品写真風の窓
-    const wx = w * 0.12, wy = h * 0.22, ww = w * 0.76, wh = h * 0.5;
-    const bg = g.createRadialGradient(w / 2, wy + wh * 0.45, 4, w / 2, wy + wh / 2, ww * 0.7); bg.addColorStop(0, '#ffffff'); bg.addColorStop(1, shade(c, 0.35));
-    g.fillStyle = bg; rr(g, wx, wy, ww, wh, w * 0.06); g.fill();
-    g.save(); g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = 14; g.shadowOffsetY = 6; emoji(g, p.icon, w / 2, wy + wh * 0.5, Math.min(ww, wh) * 0.62); g.restore();
-    g.fillStyle = '#ffe14d'; g.beginPath(); g.arc(w * 0.82, wy + 4, w * 0.09, 0, 7); g.fill();
-    g.fillStyle = '#c62828'; g.font = `900 ${w * 0.055}px ${SANS}`; g.fillText('NEW', w * 0.82, wy + 5);
-  }
-  g.fillStyle = fg; fitText(g, p.name, w * 0.86, h * 0.1, 900, SANS); g.fillText(p.name, w / 2, h * 0.82);
-  g.fillStyle = light ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.85)'; g.font = `700 ${h * 0.045}px ${SANS}`; g.fillText('内容量 ' + (NET[p.id] || ''), w * 0.3, h * 0.93);
-  barcode(g, w * 0.62, h * 0.885, w * 0.28, h * 0.07);
-  const sh = g.createLinearGradient(0, 0, w, h); sh.addColorStop(0.2, 'rgba(255,255,255,0)'); sh.addColorStop(0.32, 'rgba(255,255,255,0.18)'); sh.addColorStop(0.42, 'rgba(255,255,255,0)');
-  g.fillStyle = sh; g.fillRect(0, 0, w, h);
+function drawLabel(g,w,h,p,variant) {
+  printLabel(g,w,h,p,variant,BRANDS[p.id] || 'MART',NET[p.id] || '');
 }
 
 // ---------- 段ボール箱（1色刷りのリアルな外箱） ----------
@@ -545,7 +493,7 @@ export function boxAtlas(p) {
 // ---------- キャラクターの顔（頭の球に巻く。u=0.25 が正面。目・眉・鼻は立体） ----------
 const faceCache = new Map();
 export function faceTexture(av, small = false) {
-  const key = [av.skin, av.mouth, av.blush, av.acc, av.hairColor, small, 'v2'].join('|');
+  const key = [av.skin, av.mouth, av.blush, av.acc==='bandaid'?'bandaid':['beard','mustache'].includes(av.acc)?av.acc+av.hairColor:'bare', small, 'v2'].join('|');
   if (faceCache.has(key)) return faceCache.get(key);
   const t = canvasTex(small ? 256 : 512, small ? 128 : 256, (g) => {
     if (small) g.scale(0.5, 0.5);
@@ -558,12 +506,12 @@ export function faceTexture(av, small = false) {
     side.addColorStop(0.37, 'rgba(0,0,0,0.0)'); side.addColorStop(0.75, 'rgba(0,0,0,0.12)'); side.addColorStop(1, 'rgba(0,0,0,0.0)');
     g.fillStyle = side; g.fillRect(0, 0, w, h);
     const jaw = g.createLinearGradient(0, h * 0.72, 0, h); jaw.addColorStop(0, 'rgba(0,0,0,0)'); jaw.addColorStop(1, 'rgba(70,30,20,0.28)'); g.fillStyle = jaw; g.fillRect(0, 0, w, h);
-    const cheek = (x) => { const gr = g.createRadialGradient(x, cy + 14, 2, x, cy + 14, 34); gr.addColorStop(0, av.blush ? 'rgba(240,110,110,0.32)' : 'rgba(220,120,110,0.12)'); gr.addColorStop(1, 'rgba(240,110,110,0)'); g.fillStyle = gr; g.fillRect(x - 40, cy - 30, 80, 90); };
-    cheek(cx - 46); cheek(cx + 46);
+    const cheek = (x) => { const gr = g.createRadialGradient(x, cy + 6, 2, x, cy + 6, 34); gr.addColorStop(0, av.blush ? 'rgba(245,81,82,0.48)' : 'rgba(220,120,110,0.12)'); gr.addColorStop(1, 'rgba(240,110,110,0)'); g.fillStyle = gr; g.fillRect(x - 40, cy - 30, 80, 90); };
+    cheek(cx - 49); cheek(cx + 49);
     // 目のくぼみの陰
     for (const s of [-1, 1]) { const gr = g.createRadialGradient(cx + s * 30, cy - 6, 4, cx + s * 30, cy - 6, 26); gr.addColorStop(0, 'rgba(90,40,30,0.16)'); gr.addColorStop(1, 'rgba(90,40,30,0)'); g.fillStyle = gr; g.fillRect(cx + s * 30 - 30, cy - 36, 60, 60); }
     // 口
-    const my = cy + 34, lip = shade(av.skin, -0.18), lipD = '#8a3b36';
+    const my = cy + 20, lip = shade(av.skin, -0.18), lipD = '#682b2b';
     g.lineCap = 'round'; g.lineJoin = 'round';
     switch (av.mouth) {
       case 'grin':
@@ -580,7 +528,7 @@ export function faceTexture(av, small = false) {
       case 'o':
         g.fillStyle = lipD; g.beginPath(); g.ellipse(cx, my + 2, 5, 6, 0, 0, 7); g.fill(); break;
       default:
-        g.strokeStyle = lipD; g.lineWidth = 3; g.beginPath(); g.moveTo(cx - 12, my - 2); g.quadraticCurveTo(cx, my + 8, cx + 12, my - 2); g.stroke();
+        g.strokeStyle = lipD; g.lineWidth = 4; g.beginPath(); g.moveTo(cx - 17, my - 4); g.quadraticCurveTo(cx, my + 11, cx + 17, my - 4); g.stroke();
         g.fillStyle = lip; g.beginPath(); g.moveTo(cx - 9, my + 2); g.quadraticCurveTo(cx, my + 9, cx + 9, my + 2); g.quadraticCurveTo(cx, my + 5, cx - 9, my + 2); g.fill();
     }
     if (av.acc === 'mustache') { g.fillStyle = av.hairColor || '#3b2a20'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * 11, my - 9, 12, 4.5, s * 0.25, 0, 7); g.fill(); } }

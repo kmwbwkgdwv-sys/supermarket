@@ -1,10 +1,11 @@
+import { basketMesh } from './storefront.js';
 // ===== 描画：店の状態 → 3Dシーン =====
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { FIXTURES, PRODUCTS, BOX_SIZES, boxProd, boxLook, slotPositions, marketPrice, tagLocal, BUILDING } from './data.js';
 const SUN_C = [(BUILDING.minX + BUILDING.maxX) / 2 + 2, (BUILDING.minZ + BUILDING.maxZ) / 2 - 1]; // 影を落とす範囲の中心（右の外のトラックも入るよう少し右）
 import { buildFixture, getBeltTex } from './models/fixtures.js';
-import { productParts, productMesh } from './models/products.js';
+import { productParts, productMesh, compactStock } from './models/products.js';
 import { Character, randomAvatar } from './models/character.js';
 import { World } from './models/world.js';
 import { bakeGroup, mat, smat, setLiteMaterials, Q, rbox, box, plane } from './models/geo.js';
@@ -34,7 +35,7 @@ class Instancer {
         e.meshes = this.make(key).map(({ g, m }) => {
           const im = new THREE.InstancedMesh(g, m, e.cap);
           im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          im.castShadow = this.cast; im.receiveShadow = false; im.frustumCulled = false;
+          im.castShadow = this.cast; im.receiveShadow = false; im.frustumCulled = true;
           im.userData.inst = e; im.userData.key = key;
           this.root.add(im);
           return im;
@@ -151,10 +152,13 @@ export class Renderer {
     this.prodRoot = new THREE.Group(); this.scene.add(this.prodRoot);
     this.charRoot = new THREE.Group(); this.scene.add(this.charRoot);
     this.fixViews = new Map();
+    const footprint = new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+    this.contacts = new Instancer(this.prodRoot, () => [{g:footprint,m:new THREE.MeshBasicMaterial({map:tex('blob'),color:0x321708,transparent:true,opacity:.73,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})}]);
     this.products = new Instancer(this.prodRoot, (pid) => productParts(pid));
+    this.backStock = new Instancer(this.prodRoot, pid=>productParts(pid,true));
     this.tags = new Instancer(this.prodRoot, (key) => {
       const [pid, price, warn] = key.split('|');
-      return [{ g: new THREE.PlaneGeometry(0.1, 0.05), m: new THREE.MeshBasicMaterial({ map: priceTagTexture(PRODUCTS[pid].icon, +price, warn === '1'), toneMapped: false }) }];
+      return [{ g: new THREE.PlaneGeometry(.137,.058), m: new THREE.MeshBasicMaterial({ map: priceTagTexture(PRODUCTS[pid].icon, +price, warn === '1', PRODUCTS[pid].name), toneMapped: false }) }];
     });
     this.boxes = new Instancer(this.prodRoot, (key) => {
       const [pid, open] = key.split('|');
@@ -263,7 +267,7 @@ export class Renderer {
     const wk = this.world._key;
     this.world.updateStore(store);
     if (wk !== this.world._key) this._placeIndoor();
-    if (store.rev === this.storeRev) return;
+    if (store === this.store && store.rev === this.storeRev) return;
     this.storeRev = store.rev;
     this.store = store;
     const seen = new Set();
@@ -293,7 +297,7 @@ export class Renderer {
     if (sign) this.signHint.position.set(sign.x, 2.05, sign.z);
     for (const [id, v] of this.fixViews) if (!seen.has(id)) { this.fixRoot.remove(v.group); v.group.traverse((o) => o.isMesh && o.geometry.dispose()); this.fixViews.delete(id); }
     // 棚の商品と値札
-    this.products.begin(); this.tags.begin();
+    this.products.begin(); this.backStock.begin(); this.tags.begin(); this.contacts.begin();
     const tagRot = new THREE.Matrix4();
     for (const f of store.fixtures) {
       if (!f.s) continue;
@@ -306,7 +310,13 @@ export class Renderer {
         for (let i = 0; i < lim; i++) {
           const [x, y, z, yaw] = pos[i];
           _m.compose(_v.set(x, y, z), _q.setFromAxisAngle(UP, yaw), _s);
-          this.products.push(p, _m2.multiplyMatrices(fm, _m), null);
+          const rear=compactStock(p) && (pos[0][2]-z)*sl.side>.015;
+          (rear?this.backStock:this.products).push(p, _m2.multiplyMatrices(fm, _m), null);
+          if (y < sl.y+.004 && !this.lite) {
+            const [w,,d]=PRODUCTS[p].size;
+            _m.compose(_v.set(x,y+.001,z),_q.setFromAxisAngle(UP,yaw),_s2.set(w*1.42,1,d*1.44));
+            this.contacts.push('base',_m2.multiplyMatrices(fm,_m),null);
+          }
         }
         const price = getPrice(store, p), warn = price > priceLimit(store, p) ? 1 : 0;
         const [tx, ty, tz] = tagLocal(f.t, sl); // 値札（狙うと値段を変えられる）
@@ -314,7 +324,15 @@ export class Renderer {
         this.tags.push(`${p}|${price}|${warn}`, _m2.multiplyMatrices(fm, _m), { fid: f.id, si });
       });
     }
-    this.products.end(); this.tags.end();
+    this.products.end(); this.backStock.end(); this.tags.end(); this.contacts.end();
+    // Prices change daily. Release tags that no longer occur in this store.
+    for(const [key,e] of this.tags.map)if(!e.list.length){
+      for(const m of e.meshes){
+        this.prodRoot.remove(m);
+        m.geometry.dispose();m.material.map.dispose();m.material.dispose();m.dispose();
+      }
+      this.tags.map.delete(key);
+    }
   }
   // 段ボール（棚の上・床・手持ち）
   // 一人称：自分が持っている箱はカメラの前に描き、両手を添える
@@ -510,7 +528,7 @@ export class Renderer {
         if (e.name) ch.setName(e.name, e.nameColor);
         ch.root.position.set(e.x, e.y || 0, e.z); ch.root.rotation.y = e.ry || 0;
         this.charRoot.add(ch.root);
-        if (e.kind === 'cust') { ch.basket = basketMesh(); ch.armL.add(ch.basket); ch.basket.position.set(0, -0.32, 0.02); ch.basket.scale.setScalar(0.85); }
+        if (e.kind === 'cust') { ch.basket = basketMesh(); ch.armL.add(ch.basket); ch.basket.position.set(0, -.29, .007); ch.basket.scale.setScalar(0.85); }
         v = { ch, x: e.x, z: e.z };
         this.chars.set(e.key, v);
       }
@@ -531,6 +549,12 @@ export class Renderer {
       if (e.bubble !== undefined) ch.setBubble(e.bubble || null, e.bubbleText);
       ch.root.visible = e.visible !== false;
       ch.update(dt);
+      if(ch.basket?.visible){
+        // Cancel wrist tilt without canceling the customer's heading.
+        ch.basket.quaternion.copy(ch.armL.getWorldQuaternion(_q)).invert().multiply(ch.root.quaternion);
+        ch.basket.rotateY(Math.PI/2);
+        ch.basket.rotateZ(Math.sin(ch.phase)*Math.min(.071,sp*.026));
+      }
       if (e.kind === 'cust' && ch.root.visible && (e.items || e.hold)) this._custGoods(ch, e);
     }
     this.custItems.end();
@@ -545,7 +569,7 @@ export class Renderer {
       const ids = e.items.split(',').filter((p) => PRODUCTS[p]);
       ids.forEach((pid, i) => {
         const k = fit(pid, 0.1);
-        const x = -0.09 + (i % 3) * 0.09, z = -0.045 + (Math.floor(i / 3) % 2) * 0.09, y = -0.13 + Math.floor(i / 6) * 0.05;
+        const x = -0.09 + (i % 3) * 0.09, z = -0.045 + (Math.floor(i / 3) % 2) * 0.09, y = -.217 + Math.floor(i / 6) * .059;
         _m2.compose(_v.set(x, y, z), _q.setFromAxisAngle(UP, i * 0.9), _s2.set(k, k, k));
         this.custItems.push(pid, _m3.multiplyMatrices(ch.basket.matrixWorld, _m2), null);
       });
@@ -717,25 +741,26 @@ function signHintTex() {
     c.fillStyle = '#16a34a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 36px ${FONT}`; c.fillText('OPENにしよう！', w / 2, (h - 30) / 2 + 3);
   });
 }
-function basketMesh() {
-  const g = new THREE.Group(), red = mat(0xe53935, { r: 0.45 });
-  const parts = [[0.3, 0.012, 0.2, 0, 0, 0], [0.3, 0.14, 0.01, 0, 0, 0.1], [0.3, 0.14, 0.01, 0, 0, -0.1], [0.01, 0.14, 0.2, 0.15, 0, 0], [0.01, 0.14, 0.2, -0.15, 0, 0]];
-  for (const [w, h, d, x, y, z] of parts) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), red); m.position.set(x, y - 0.14, z); g.add(m); }
-  const hnd = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 6, 12, Math.PI), mat(0x333333)); hnd.position.y = -0.0; g.add(hnd);
-  g.rotation.y = Math.PI / 2;
-  return g;
-}
-
 // 3Dプレビュー用（キャラメイク画面）
 export function avatarPreview(renderer) {
   const scene = new THREE.Scene();
   scene.background = null;
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xc8b8a8, 1.6));
-  const d = new THREE.DirectionalLight(0xffffff, 2.2); d.position.set(2, 4, 3); scene.add(d);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xe6cdb3, renderer.lite?1.6:.78));
+  const d = new THREE.DirectionalLight(0xffefd9, 1.8); d.position.set(-2, 4, 3); scene.add(d);
   if (renderer.envTex) scene.environment = renderer.envTex;
-  const stage = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.95, 0.12, 40), mat(0xffffff, { r: 0.4 }));
+  const stage=new THREE.Mesh(new THREE.CylinderGeometry(.68,.695,.115,60),mat(0xfff7df,{r:.72}));
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.16,.87).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:tex('blob'),color:0x432410,transparent:true,depthWrite:false}));
+  shadow.position.y=.004;scene.add(shadow);
+  const rim=new THREE.DirectionalLight(0xffe0a5,2.2);rim.position.set(3,3,-4);scene.add(rim);
+  const backdrop=canvasTex(512,512,(c,w,h)=>{
+    const gradient=c.createRadialGradient(145,195,22,145,204,414);
+    gradient.addColorStop(0,'#fffae5');gradient.addColorStop(.58,'#ffd499');gradient.addColorStop(1,'#ee8349');
+    c.fillStyle=gradient;c.fillRect(0,0,w,h);
+    c.fillStyle='#fff4dc55';for(let j=0;j<25;j++)for(let i=0;i<35;i++){c.beginPath();c.arc(i*16+j%2*8,j*24,1.26,0,Math.PI*2);c.fill()}
+  });
+  scene.background=backdrop;
   stage.position.y = -0.06; scene.add(stage);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.03, 8, 40), mat(0xff6b35, { r: 0.4 })); ring.rotation.x = Math.PI / 2; scene.add(ring);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.018, 8, 56), mat(0x117b71, { r: 0.4 })); ring.rotation.x = Math.PI / 2; scene.add(ring);
   const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
   return { scene, cam };
 }

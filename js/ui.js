@@ -1,3 +1,4 @@
+import { openCatalogue } from './catalog.js';
 // ===== 画面UI（タイトル・メニュー・設定・ランキング・キャラメイク） =====
 import { yen, fmtDuration, formatCode, normalizeCode, randomCode, escapeText } from './util.js';
 import { TRACKS, saveCustom, applySoundMode } from './audio.js';
@@ -80,20 +81,24 @@ function screen(cls, ...kids) {
   return s;
 }
 export function hideScreen() { const s = $('#screen'); try { document.activeElement?.blur?.(); } catch (e) { /* noop */ } s.classList.add('hidden'); s.innerHTML = ''; if (window.scrollX || window.scrollY) window.scrollTo(0, 0); }
-const logo = () => h('div', { class: 'logo' }, h('div', { class: 'logo-badge' }, '🛒'), h('div', {}, h('div', { class: 'logo-title' }, 'マートメイツ'), h('div', { class: 'logo-sub' }, 'MART MATES — みんなでスーパー経営')));
+const logo = () => h('div', { class: 'logo' }, h('img',{class:'logo-badge',src:'icons/icon-192.png',alt:''}), h('div', {}, h('div', { class: 'logo-title' }, 'マートメイツ'), h('div', { class: 'logo-sub' }, 'M A R T   M A T E S')));
 
 // ---------- 起動〜プロフィール ----------
 export function showWelcome(app) {
-  screen('center',
-    h('div', { class: 'card hero' }, logo(),
-      h('p', { class: 'muted' }, '商品を並べて、レジを打って、お店を大きくしよう！最大4人で協力プレイ。'),
-      h('button', { class: 'btn big', onclick: () => showNewProfile(app) }, '🆕 はじめから'),
-      h('button', { class: 'btn big ghost', onclick: () => showRestore(app) }, '🔑 引き継ぎコードで続きから'),
+  screen('welcome',
+    h('div',{class:'start-shop'},
+      h('div',{class:'brand-en'},h('img',{src:'icons/icon-192.png',alt:''}),'MART MATES'),
+      h('h1',{},h('span',{},'マート'),h('span',{},'メイツ')),
+      h('div',{class:'brand-desc'},'みんなでスーパー経営'),
+      h('div',{class:'start-main'},
+        h('button',{class:'btn big',onclick:()=>showNewProfile(app)},'はじめから',h('span',{},'▶')),
+        h('button',{class:'resume-btn',onclick:()=>showRestore(app)},'引き継ぎコードで続きから'),
+        h('button',{class:'browse-btn',onclick:()=>openCatalogue(app)},'商品図鑑を見る　→')),
       onlineChip(app)));
 }
 function onlineChip(app) {
   const c = h('div', { class: 'chip' }, '☁ 接続確認中…');
-  app.cloud.ready.then((ok) => { c.textContent = ok ? '☁ オンライン機能 OK' : '⚠ ' + (app.cloud.error || 'オフライン'); c.classList.toggle('bad', !ok); });
+  app.cloud.ready.then((ok) => { c.textContent = ok ? '●　オンライン　最大4人で協力プレイ' : '●　オフライン　ひとりでプレイ可能'; c.classList.toggle('bad', !ok); });
   return c;
 }
 function showNewProfile(app) {
@@ -116,7 +121,7 @@ export function showCode(app, first) {
   const doSync = async () => {
     status.textContent = '☁ クラウドに保存中…';
     const r = await app.syncNow();
-    status.textContent = r.ok ? '✅ 保存・同期しました' : `💾 この端末に保存しました（${r.reason}）`;
+    status.textContent = r.ok ? '✅ クラウドに保存しました' : r.local ? `💾 この端末に保存しました（${r.reason}）` : '保存できていません。空き容量と通信状態を確認してください。';
     status.classList.toggle('bad', !r.ok);
     start.disabled = false;
   };
@@ -144,7 +149,7 @@ function showRestore(app) {
 // ---------- メインメニュー ----------
 export function showMenu(app) {
   const p = app.profile, st = p.store;
-  const sync = h('div', { class: 'chip' }, p.synced ? '☁ 同期 ' + new Date(p.synced).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) : '💾 端末に保存');
+  const sync = h('div', { class: 'chip' }, p.synced ? '☁ 前回同期 ' + new Date(p.synced).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) : app.storageFailed ? '⚠ 未保存' : '💾 端末に保存');
   screen('menu',
     h('div', { class: 'menu-left' },
       logo(),
@@ -153,7 +158,8 @@ export function showMenu(app) {
         h('div', { class: 'pc-store' }, '🏪 ' + st.name),
         h('div', { class: 'pc-stats' },
           stat('店レベル', 'Lv.' + st.level), stat('総売上', yen(st.totalSales)), stat('営業日', st.day + '日目'), stat('プレイ時間', fmtDuration(p.playTime))),
-        sync),
+        sync,
+        h('button',{class:'browse-btn',onclick:()=>openCatalogue(app)},'商品図鑑を見る　→')),
       h('div', { class: 'menu-btns' },
         h('button', { class: 'btn big', onclick: () => showStores(app) }, '🏪 ひとりで経営'),
         h('button', { class: 'btn big alt', onclick: () => showRoom(app) }, '👥 みんなで経営（ルーム）'),
@@ -334,6 +340,9 @@ export function showEditor(app, first, onDone) {
   const av = sanitizeAvatar(app.profile.av);
   const preview = () => app.setPreviewAvatar(av);
   let tab = 'hat';
+  const zoom=h('button',{class:'ed-zoom',onclick:()=>focus(!app.zoomFace)});
+  const focus=(face)=>{app.zoomFace=face;zoom.textContent=face?'全身を表示':'顔を拡大'};
+  focus(false);
   const panel = h('div', { class: 'ed-panel' });
   const tabs = h('div', { class: 'tabs scroll' });
   const TABS = [['hat', '🎩 被り物'], ['face', '😊 顔'], ['hair', '💇 髪'], ['acc', '🕶 アクセ'], ['top', '👕 上'], ['bottom', '👖 下'], ['body', '🧍 体']];
@@ -341,7 +350,11 @@ export function showEditor(app, first, onDone) {
   const opts = (key, list, withIcon) => h('div', { class: 'opts' + (withIcon ? ' icons' : '') }, list.map((o) => h('button', { class: 'opt' + (av[key] === o[0] ? ' on' : ''), onclick: () => { av[key] = o[0]; preview(); draw(); } }, withIcon ? h('span', { class: 'oi' }, o[2]) : null, h('span', {}, o[1]))));
   const draw = () => {
     tabs.innerHTML = '';
-    for (const [k, n] of TABS) tabs.append(h('button', { class: 'tab' + (k === tab ? ' on' : ''), onclick: () => { tab = k; draw(); } }, n));
+    for (const [k, n] of TABS) tabs.append(h('button', { class: 'tab' + (k === tab ? ' on' : ''), onclick: () => {
+      tab=k; focus(['face','acc','hair'].includes(k));panel.scrollTop=0;draw();
+      tabs.querySelector('.on').scrollIntoView({block:'nearest',inline:'nearest'});
+    } }, n));
+    const scroll=panel.scrollTop;
     panel.innerHTML = '';
     const L = (t) => h('div', { class: 'ed-label' }, t);
     switch (tab) {
@@ -360,10 +373,11 @@ export function showEditor(app, first, onDone) {
         panel.append(L('身長'), r); break;
       }
     }
+    panel.scrollTop=scroll;
   };
   const done = () => { app.profile.av = sanitizeAvatar(av); app.saveLocal(); app.syncNow(); onDone && onDone(); };
   screen('editor',
-    h('div', { class: 'ed-top' }, h('h2', {}, '🎨 キャラメイク'), h('div', { class: 'muted small' }, 'ドラッグで回転')),
+    h('div', { class: 'ed-top' }, h('h2', {}, 'キャラメイク'), h('div', { class: 'muted small' }, 'ドラッグで回転'),zoom),
     h('div', { class: 'ed-sheet card' }, tabs, panel,
       h('div', { class: 'row' },
         h('button', { class: 'btn ghost', onclick: () => { Object.assign(av, randomAvatar((Math.random() * 1e9) | 0, { hatChance: 0.8 })); preview(); draw(); } }, '🎲 ランダム'),

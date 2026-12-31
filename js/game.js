@@ -26,7 +26,7 @@ export class Game {
     else { this.store = null; }
     this.dyn = null;
     const [sx, sz] = PLAYER_SPAWN;
-    this.pc = { x: sx + (Math.random() - 0.5), z: sz, y: 0, vy: 0, ry: Math.PI, yaw: Math.PI, pitch: 0.18, grounded: true };
+    this.pc = { x: sx + (Math.random() - 0.5), z: sz, y: 0, vy: 0, ry: Math.PI-.32, yaw: Math.PI-.32, pitch: 0.135, grounded: true };
     this.state = 'walk'; // walk | reg | build
     this.regFid = null;
     this.build = { sel: null, moving: null, r: 0, x: 0, z: 0, ok: false };
@@ -43,7 +43,7 @@ export class Game {
     if (room) this.ui.setRoom([h('b', {}, '👥 ルーム ' + roomId), h('span', { class: 'plist2' })]);
     if (!this.app.profile.tutorialDone && mode !== 'client') setTimeout(() => { if (this.app.game === this) this.help(true); }, 600);
     // 何もない状態から：まずは発注
-    setTimeout(() => { const st = this.store; if (st && st.day === 1 && st.phase === 'prep' && !st.boxes.length && !st.fixtures.some((f) => f.s && f.s.some((x) => x[1] > 0))) toast('📋 まずは入口の右のパソコン室（倉庫から入る）のボードで商品を発注しよう！', 'ok', 5000); }, 2500);
+    setTimeout(() => { const st = this.store; if (this.app.game===this && !this.uiBlock && st && st.day === 1 && st.phase === 'prep' && !st.boxes.length && !st.fixtures.some((f) => f.s && f.s.some((x) => x[1] > 0))) toast('📋 まずは入口の右のパソコン室（倉庫から入る）のボードで商品を発注しよう！', 'ok', 5000); }, 2500);
   }
   _bindRoom() {
     const R = this.room;

@@ -1,3 +1,4 @@
+import { storefront } from './storefront.js';
 // ===== アプリ全体（起動・画面遷移・メインループ） =====
 import * as THREE from 'three';
 import { Renderer, avatarPreview } from './render.js';
@@ -65,8 +66,14 @@ class App {
   // ---------- プロフィール ----------
   createProfile(name) { this.profile = createProfile(name); this.saveLocal(); }
   async restore(code) { this.profile = await restoreByCode(this.cloud, code); this.pushRank(); this.importRoomShops(); }
-  saveLocal() { if (this.profile) saveProfileLocal(this.profile); }
-  async syncNow() { if (!this.profile) return { ok: false, reason: 'データなし' }; this.saveLocal(); const r = await syncUp(this.cloud, this.profile); if (r.ok) this.pushRank(); return r; }
+  saveLocal() {
+    if (!this.profile) return false;
+    const ok = saveProfileLocal(this.profile);
+    if (!ok && !this.storageFailed) toast('端末に保存できません。空き容量とブラウザの設定を確認してください。','err',6000);
+    this.storageFailed = !ok;
+    return ok;
+  }
+  async syncNow() { if (!this.profile) return { ok: false, reason: 'データなし' }; const local = this.saveLocal(); const r = await syncUp(this.cloud, this.profile); if (r.ok) this.pushRank(); return {...r,local}; }
   saveGame(cloud) {
     if (!this.profile) return;
     // ひとりで遊ぶとき・ホストのとき：自分のお店に保存（ルームに参加した側は何も保存しない）
@@ -87,7 +94,7 @@ class App {
   openEditor(first) {
     this.mode = 'editor';
     this.preview ||= avatarPreview(this.renderer);
-    this.previewYaw = 0.5;
+    this.previewYaw = 0.15; this.previewFocus=0;
     showEditor(this, first, () => { if (first) { this.startSolo(); } else this.showMenu(); });
   }
   setPreviewAvatar(av) {
@@ -96,12 +103,14 @@ class App {
     P.ch = new Character(sanitizeAvatar(av), { lite: this.settings.lite });
     P.ch.anim = 'idle';
     P.scene.add(P.ch.root);
+    const top = new THREE.Box3().setFromObject(P.ch.root).max.y / P.ch.av.height;
+    P.extra = Math.max(0,top-1.91);
   }
   _setupPreviewDrag() {
     const c = $('#c3d'); let last = null;
     const down = (x) => { if (this.mode === 'editor') last = x; };
     const move = (x) => { if (last != null && this.mode === 'editor') { this.previewYaw += (x - last) * 0.012; last = x; } };
-    c.addEventListener('pointerdown', (e) => down(e.clientX)); window.addEventListener('pointermove', (e) => move(e.clientX)); window.addEventListener('pointerup', () => { last = null; });
+    c.addEventListener('pointerdown', (e) => down(e.clientX)); window.addEventListener('pointermove', (e) => move(e.clientX)); window.addEventListener('pointerup', () => { last = null; }); window.addEventListener('pointercancel',()=>{last=null});
   }
   applySettings() {
     saveSettings(this.settings);
@@ -246,42 +255,27 @@ class App {
   }
   _renderMenu(dt) {
     const R = this.renderer;
-    if (!this.profile) { this._orbit(dt, null); R.render(); return; }
-    const st = this.profile.store;
-    st.time = st.time || OPEN_TIME;
-    R.setTime(10.5 * 60);
-    R.syncStore(st);
-    R.syncBoxes(st, () => R.getChar('menu-me'));
-    R.syncCrates(st, () => null, null);
-    R.syncRegs(st, {});
-    R.syncChars([{ key: 'menu-me', kind: 'player', av: this.profile.av, x: 0.3, z: 7.4, ry: 0.15, local: true, an: 'wave' }], dt);
-    R.syncBlobs(st, [[0.3, 7.4]]);
-    R.world.update(dt, 10.5 * 60, [[0.3, 7.4]]);
-    R.update(dt);
-    this._orbit(dt, st);
-    R.render();
-  }
-  _orbit(dt, st) {
-    const cam = this.renderer.camera;
-    this._ang = (this._ang ?? 0.35) + dt * 0.05;
-    const a = Math.sin(this._ang) * 0.55;
-    const portrait = window.innerHeight > window.innerWidth;
-    const r = portrait ? 19 : 15;
-    cam.position.set(Math.sin(a) * r, 3.2 + Math.sin(this._ang * 0.7) * 0.6, 7 + Math.cos(a) * r);
-    cam.lookAt(portrait ? 0 : -2.5, 2.0, 2);
-    cam.clearViewOffset();
+    R._fit();
+    this.counter ||= storefront(R);
+    this.counter(this.profile?.av,dt);
   }
   _renderPreview(dt) {
     const R = this.renderer, P = this.preview;
     if (P.ch) { P.ch.root.rotation.y = this.previewYaw; P.ch.update(dt); }
     const w = window.innerWidth, hh = window.innerHeight;
     P.cam.aspect = w / hh;
-    const portrait = hh > w;
-    P.cam.position.set(0, 1.05, portrait ? 6.2 : 5.0);
-    P.cam.lookAt(0, 0.95, 0);
-    if (portrait) P.cam.setViewOffset(w, hh, 0, hh * 0.24, w, hh); else P.cam.setViewOffset(w, hh, w * 0.2, 0, w, hh);
+    const ht=P.ch?.av.height || 1;
+    this.previewFocus=THREE.MathUtils.lerp(this.previewFocus,this.zoomFace?1:0,1-Math.exp(-dt*13));
+    const face=this.previewFocus;
+    const center=THREE.MathUtils.lerp(.954+P.extra*.47,1.508,face)*ht;
+    const range=THREE.MathUtils.lerp(4.12+P.extra*2,1.43,face)*ht;
+    P.cam.position.set(0,center+(.23-.18*face)*ht,range);
+    P.cam.lookAt(0,center,0);
+    const sheet=document.querySelector('.ed-sheet');
+    const left=sheet?.getBoundingClientRect().left || w*.6;
+    P.cam.setViewOffset(w,hh,w*.5-left*.51,0,w,hh);
     P.cam.updateProjectionMatrix();
-    R.r.setClearColor(0xfff1e6, 1);
+    R.r.setClearColor(0xffecd0,1);
     R.r.render(P.scene, P.cam);
   }
 }

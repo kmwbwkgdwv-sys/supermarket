@@ -25,19 +25,23 @@ function shelfFrame(g, w, d, h, accent, sides) {
   add(g, rbox(w - 0.02, 0.1, d * 0.94, 0.008), C(0x3d4248, { r: 0.6 }));
   for (const s of sides === 1 ? [1] : [1, -1]) add(g, T(box(w - 0.04, 0.085, 0.012), 0, 0.008), PAINT(accent), 0, 0, s * (d * 0.47 + 0.006));
   // 側板と柱
-  for (const x of [-w / 2 + 0.015, w / 2 - 0.015]) add(g, rbox(0.03, h, d, 0.008), PAINT(0xf2f3f4), x, 0, 0);
-  for (const x of [-w / 2 + 0.05, w / 2 - 0.05, 0]) add(g, box(0.045, h - 0.02, 0.03), C(0x9aa0a6, { r: 0.4, m: 0.5 }), x, 0, sides === 1 ? -d / 2 + 0.03 : 0);
+  for (const x of [-w / 2 + 0.015, w / 2 - 0.015]) add(g, rbox(0.03, h, d, 0.008), WOOD(), x, 0, 0);
+  for (const x of [-w / 2 + 0.05, w / 2 - 0.05, 0]) add(g, box(0.045, h - 0.02, 0.03), C(0x325050, { r: 0.4, m: 0.5 }), x, 0, sides === 1 ? -d / 2 + 0.03 : 0);
   // 背板（穴あき）
-  const peg = mat(0xffffff, { map: tex('pegboard'), r: 0.7 });
+  const peg = mat(0xc5dfd8, { map: tex('pegboard'), r: 0.7 });
   if (sides === 1) add(g, box(w - 0.06, h - 0.14, 0.015), peg, 0, 0.1, -d / 2 + 0.012);
   else add(g, box(w - 0.06, h - 0.14, 0.03), peg, 0, 0.1, 0);
   // 天板とトップの見出しプレート
-  add(g, T(rbox(w, 0.04, d * 1.02, 0.01), 0, h - 0.04), PAINT(0xf2f3f4));
+  add(g, T(rbox(w, 0.04, d * 1.02, 0.01), 0, h - 0.04), WOOD());
+  for(const side of sides===1?[1]:[1,-1]){
+    add(g,box(w-.058,.031,.015),C(0x125f56),0,h-.042,side*d*.512);
+    add(g,box(w-.083,.009,.016),C(0xffda95,{e:0xffbf51,ei:.48}),0,h-.05,side*d*.511);
+  }
   add(g, T(box(w - 0.1, 0.1, 0.012), 0, h - 0.12), PAINT(accent), 0, 0, sides === 1 ? -d / 2 + 0.02 : 0);
 }
 function boards(g, def, accent, o = {}) {
-  const rail = C(0xffffff, { r: 0.35 });
-  const cover = mat(0xf4fbff, { r: 0.05, t: true, op: 0.28 });
+  const rail = C(0x105754, { r: 0.35 });
+  const cover = mat(0xf4fbff, { r: 0.05, t: true, op: 0.14 });
   const join = def.cat !== 'cold' && !o.perSlot;
   // 同じ高さ・同じ面の枠は1枚の棚板にまとめる
   const groups = new Map();
@@ -52,7 +56,7 @@ function boards(g, def, accent, o = {}) {
     const w = join ? (o.w ?? def.w) - 0.07 : gr.maxX - gr.minX, x = join ? 0 : (gr.minX + gr.maxX) / 2;
     const front = gr.z + gr.side * (gr.d / 2 + 0.012);
     add(g, T(rbox(w, 0.02, gr.d + 0.03, 0.004), 0, gr.y - 0.02, 0), METAL(), x, 0, gr.z - gr.side * 0.005);
-    // 値札レール（白）＋透明カバー＋色ライン
+    // 値札レール（深緑）＋透明カバー＋色ライン
     add(g, T(box(w, 0.05, 0.01), 0, gr.y - 0.065, 0), rail, x, 0, front);
     add(g, T(box(w, 0.052, 0.004), 0, gr.y - 0.066, 0), cover, x, 0, gr.z + gr.side * (gr.d / 2 + 0.031));
     add(g, T(box(w, 0.006, 0.012), 0, gr.y - 0.016, 0), PAINT(accent), x, 0, gr.z + gr.side * (gr.d / 2 + 0.013));

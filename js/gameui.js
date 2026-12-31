@@ -1,3 +1,4 @@
+import { openCatalogue, productPic } from './catalog.js';
 // ===== ゲーム中のUI（HUD・発注PC・スキルボード・レジ・建築・チャット） =====
 import { h, $, modal, toast, confirmBox, promptBox } from './ui.js';
 import { PRODUCTS, PRODUCTS_LIST, CATEGORIES, FIXTURES, FIXTURE_CATS, SKILLS, SKILLS_LIST, STAFF_ROLES, STAFF_NAMES,
@@ -115,7 +116,7 @@ export class GameUI {
           const unitCost = marketCost(st, p.id) * (st.skills.mk_bulk ? 0.9 : 1);
           const boxCost = Math.round(unitCost * p.qty), halfCost = Math.round(unitCost * halfQty(p.id));
           const card = h('div', { class: 'pcard2' + (ok ? '' : ' locked') },
-            h('div', { class: 'pe' }, p.icon),
+            h('button',{class:'pe product-view',title:p.name+'を回して見る',onclick:()=>openCatalogue(g.app,p.id,st)},productPic(p.id)),
             h('div', { class: 'pn' }, p.name),
             p.place.length === 1 && p.place[0] === 'chilled' ? h('div', { class: 'pbadge cold' }, '🧊 冷蔵ケース専用') : p.place.length === 1 && p.place[0] === 'frozen' ? h('div', { class: 'pbadge frozen' }, '❄️ 冷凍ケース専用') : null,
             h('div', { class: 'pm' }, `📦 1箱${p.qty}個（半分は${halfQty(p.id)}個）`),
@@ -133,7 +134,7 @@ export class GameUI {
         orderBtn.textContent = items.length ? `🚚 注文する（${inCart}箱）` : '注文する';
         orderBtn.onclick = () => { g.act({ t: 'order', items }); cart.clear(); draw(); };
         // カートの中身（タップで1箱へらす）
-        const chips = h('div', { class: 'cart-chips' }, items.length ? items.map(([pid, k, half]) => h('button', { class: 'cchip', onclick: () => { const key = pid + (half ? '|h' : ''); cart.set(key, k - 1); draw(); } }, `${boxProd(pid).icon}${pid === EMPTY_BOX.id ? '空' : ''}${half ? '½' : ''}×${k}`)) : h('span', { class: 'muted small' }, '＋でカートに入れてね'));
+        const chips = h('div', { class: 'cart-chips' }, items.length ? items.map(([pid, k, half]) => h('button', { class: 'cchip', onclick: () => { const key = pid + (half ? '|h' : ''); cart.set(key, k - 1); draw(); } },pid===EMPTY_BOX.id?'📦':productPic(pid), `${half ? '½' : ''}×${k}`)) : h('span', { class: 'muted small' }, '＋でカートに入れてね'));
         body.append(ctabs, grid, h('div', { class: 'cartbar' },
           h('div', { class: 'cart-l' },
             h('div', { class: 'cart-h' }, h('b', { class: 'cart-n' + (full ? ' full' : '') }, `🛒 ${inCart}/${ORDER_MAX_BOXES}箱`), items.length ? h('button', { class: 'cclear', onclick: () => { cart.clear(); draw(); } }, 'からにする') : null),
@@ -247,7 +248,7 @@ export class GameUI {
     if (performance.now() - (this._touchT || 0) < 900) return false;
     this._live(); return true;
   }
-  closeAll() { if (this.open) { const o = this.open; this.open = null; o.close(); } }
+  closeAll() { this.g?.app?.catalogue?.close(); if (this.open) { const o = this.open; this.open = null; o.close(); } }
 
   // ---------- 店舗拡張ボード ----------
   openExpand() {
@@ -329,7 +330,7 @@ export class GameUI {
       for (const s of nodes) {
         const owned = !!st.skills[s.id], can = canOf(st, s);
         const [x, y] = pos(s);
-        const icon = s.prods?.length ? h('span', { class: 'si prods' }, s.prods.slice(0, 3).map((p) => PRODUCTS[p]?.icon || '').join('')) : h('span', { class: 'si' }, s.icon);
+        const icon = s.prods?.length ? h('span', { class: 'si prods' }, s.prods.slice(0, 3).map(productPic)) : h('span', { class: 'si' }, s.icon);
         board.append(h('button', { class: 'snode' + (owned ? ' owned' : can ? ' can' : ' locked') + (sel === s.id ? ' sel' : '') + (s.prods?.length ? ' prod' : ''), style: { left: x - 40 + 'px', top: y - 40 + 'px' }, onclick: () => { sel = s.id; draw(); } },
           icon, h('span', { class: 'sn' }, s.name), owned ? null : h('span', { class: 'sc' }, s.lv && st.level < s.lv ? `Lv.${s.lv}` : s.cost + 'SP')));
       }
@@ -340,7 +341,7 @@ export class GameUI {
       if (s) {
         const owned = !!st.skills[s.id], can = canOf(st, s);
         info.append(h('div', { class: 'sname' }, s.icon + ' ' + s.name), h('div', { class: 'muted' }, s.desc));
-        if (s.prods?.length) info.append(h('div', { class: 'sprods' }, s.prods.map((p) => h('span', { class: 'chip small' }, `${PRODUCTS[p].icon} ${PRODUCTS[p].name} 相場${yen(marketPrice(st, p))}`))));
+        if (s.prods?.length) info.append(h('div', { class: 'sprods' }, s.prods.map((p) => h('button', { class: 'chip small', onclick:()=>openCatalogue(g.app,p,st) }, productPic(p), `${PRODUCTS[p].name} 相場${yen(marketPrice(st, p))}`))));
         if (s.req.length && !owned) info.append(h('div', { class: 'muted small' }, '必要：' + s.req.map((r) => (st.skills[r] ? '✅' : '🔒') + (SKILLS[r]?.name || r)).join('・')));
         if (s.lv && !owned) info.append(h('div', { class: 'small ' + (st.level >= s.lv ? 'muted' : 'warn-t') }, `${st.level >= s.lv ? '✅' : '🔒'} お店のレベル ${s.lv} 以上（いま Lv.${st.level}）`));
         info.append(owned ? h('div', { class: 'chip' }, '✅ 解放済み') :
@@ -387,7 +388,7 @@ export class GameUI {
     const top = (d.top || []).filter(([p]) => PRODUCTS[p]);
     const right = h('div', { class: 'sum-col' },
       h('div', { class: 'sum-h' }, '🏆 よく売れた商品'),
-      top.length ? h('div', { class: 'sum-top' }, top.map(([p, [n, rev]], i) => h('div', { class: 'sum-item' }, h('span', { class: 'rk' }, ['🥇', '🥈', '🥉'][i] || (i + 1) + '.'), h('span', { class: 'ic' }, PRODUCTS[p].icon),
+      top.length ? h('div', { class: 'sum-top' }, top.map(([p, [n, rev]], i) => h('div', { class: 'sum-item' }, h('span', { class: 'rk' }, ['🥇', '🥈', '🥉'][i] || (i + 1) + '.'), h('span',{class:'ic'},productPic(p)),
         h('span', { class: 'nm' }, PRODUCTS[p].name), h('span', { class: 'muted small' }, `${n}個`), h('b', {}, yen(rev))))) : h('p', { class: 'muted small' }, '今日は何も売れませんでした…'),
       h('div', { class: 'sum-h' }, '📈 お店の様子'),
       row('お会計したお客さん', d.served + '人'), row('怒って帰ったお客さん', d.lost + '人', d.lost ? 'minus' : ''), row('獲得経験値', d.xp + ' XP'), row('評判', `⭐ ${repStars(d.rep).toFixed(1)}` + (d.repPrev != null ? `（${d.rep >= d.repPrev ? '▲' : '▼'}${Math.abs(repStars(d.rep) - repStars(d.repPrev)).toFixed(1)}）` : ''), d.repPrev != null && d.rep < d.repPrev ? 'minus' : ''),
@@ -575,7 +576,7 @@ function priceRow(g, st, p, stocked, redraw, big, sm) {
   const nice = (v) => (v >= 1000 ? Math.round(v / 10) * 10 - 20 : Math.round(v / 10) * 10 - 2);
   const e = sm?.get(p.id);
   return h('div', { class: 'prow' + (big ? ' big' : '') },
-    h('div', { class: 'pe' }, p.icon),
+    h('button',{class:'pe product-view',title:p.name+'を回して見る',onclick:()=>openCatalogue(g.app,p.id,st)},productPic(p.id)),
     h('div', { class: 'pinfo' }, h('div', { class: 'pn' }, p.name + (stocked ? '' : ' （未陳列）') + (auto ? ' 🔄' : '')),
       h('div', { class: 'muted small' }, `相場 ${yen(mk)} `, trend(st, p.id), ` ／ 仕入 ${yen(cost)} ／ 利益 ${yen(cur - cost)} ／ 売れる上限 ${yen(lim)}`),
       h('div', { class: 'pmood ' + mood[1] }, mood[0] + (auto ? '（相場に自動で合わせ中）' : ''), e ? h('span', { class: 'pstock inl' }, ` 在庫 ${e.shelf + e.back}（棚${e.shelf}・箱${e.back}）`) : null)),

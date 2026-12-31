@@ -1,12 +1,13 @@
 // ===== キャラクター（キャラメイク対応・被り物たくさん） =====
+import { makeEyes, headGeo, sculptHair, brows, staffCap, badge } from './styling.js';
 import * as THREE from 'three';
-import { faceTexture, eyeTexture, nameTexture, bubbleTexture, canvasTex, emoji, shade, surf } from '../textures.js';
+import { faceTexture, nameTexture, bubbleTexture, canvasTex, emoji, shade, surf } from '../textures.js';
 import { mat, smat, glassMat, T, box, rbox, cyl, sph, plane, torus, cone, bakeGroup, M, vcolor, merge } from './geo.js';
 import { mulberry32 } from '../util.js';
 
 export const SKINS = ['#ffe0c4', '#f8cfa8', '#f1b98c', '#d99b6c', '#b87a4b', '#8d5a36', '#6b4226', '#ffd6e8'];
 export const HAIR_COLORS = ['#2b1d16', '#4a2f1f', '#7b4a2a', '#c58a4b', '#f0d27a', '#f5f0e6', '#9e9e9e', '#d63031', '#ff7aa8', '#7c4dff', '#2e86de', '#20bf6b'];
-export const CLOTH_COLORS = ['#ff6b35', '#e63946', '#f4a261', '#ffd23f', '#06d6a0', '#2a9d8f', '#118ab2', '#3a86ff', '#7b2cbf', '#ff70a6', '#ffffff', '#adb5bd', '#495057', '#212529', '#8d6e63', '#6d4c41'];
+export const CLOTH_COLORS = ['#ff6b35', '#e63946', '#f4a261', '#ffd23f', '#06d6a0', '#2a9d8f', '#118ab2', '#3a86ff', '#7b2cbf', '#ff70a6', '#ffffff', '#adb5bd', '#495057', '#212529', '#8d6e63', '#6d4c41', '#118579', '#283949'];
 export const OPT = {
   hair: [['none', 'ボウズ'], ['short', 'ショート'], ['spiky', 'ツンツン'], ['sidepart', '七三'], ['bob', 'ボブ'], ['long', 'ロング'], ['ponytail', 'ポニテ'], ['twintail', 'ツイン'], ['bun', 'おだんご'], ['afro', 'アフロ'], ['mohawk', 'モヒカン'], ['curly', 'くるくる']],
   eyes: [['dot', 'てん'], ['round', 'まんまる'], ['happy', 'にっこり'], ['sleepy', 'ねむい'], ['sparkle', 'キラキラ'], ['wink', 'ウインク'], ['angry', 'むっ'], ['cool', 'クール']],
@@ -24,8 +25,8 @@ export const OPT = {
 };
 
 export function defaultAvatar() {
-  return { skin: SKINS[1], hair: 'short', hairColor: HAIR_COLORS[1], eyeColor: '#5b3a24', eyes: 'dot', mouth: 'smile', brow: 'normal', blush: true, hat: 'cap', hatColor: '#ff6b35',
-    acc: 'none', top: 'tshirt', topColor: '#3a86ff', bottom: 'pants', bottomColor: '#495057', shoeColor: '#ffffff', height: 1 };
+  return { skin: SKINS[1], hair: 'short', hairColor: HAIR_COLORS[1], eyeColor: '#5b3a24', eyes: 'round', mouth: 'smile', brow: 'normal', blush: true, hat: 'cap', hatColor: '#ff6b35',
+    acc: 'none', top: 'apron', topColor: '#118579', bottom: 'pants', bottomColor: '#283949', shoeColor: '#ffffff', height: 1 };
 }
 export function randomAvatar(seed, { hatChance = 0.3, limited = false } = {}) {
   const r = mulberry32(seed), P = (a) => a[Math.floor(r() * a.length)];
@@ -36,7 +37,11 @@ export function randomAvatar(seed, { hatChance = 0.3, limited = false } = {}) {
     hat: r() < hatChance ? P(ids('hat').slice(1)) : 'none', hatColor: P(CLOTH_COLORS), acc: r() < 0.25 ? P(ids('acc').slice(1)) : 'none',
     top: P(ids('top').filter((t) => t !== 'apron')), topColor: P(CLOTH_COLORS), bottom: P(ids('bottom')), bottomColor: P(CLOTH_COLORS), shoeColor: P(CLOTH_COLORS), height: 0.92 + r() * 0.16,
   };
-  if (limited) { av.acc = ['mustache', 'beard', 'eyepatch', 'bandaid'].includes(av.acc) ? 'none' : av.acc; }
+  if (limited) {
+    av.bottomColor=P(['#394867','#425875','#3c3436','#607781','#967254','#f2d6ae','#575248']);
+    av.shoeColor=P(['#fff6df','#ffefe5','#292734','#45342d',av.topColor]);
+    av.hatColor=P([av.topColor,av.bottomColor,'#b8865e','#e6d2b4']);
+    av.acc = ['mustache', 'beard', 'eyepatch', 'bandaid'].includes(av.acc) ? 'none' : av.acc; }
   return av;
 }
 export function sanitizeAvatar(av) {
@@ -50,10 +55,9 @@ export function sanitizeAvatar(av) {
 
 const C = (c, o = {}) => mat(c, { r: 0.6, ...o });
 const R = 0.25; // 頭の半径
-const HEAD_Y = 0.24;
+
 
 // ---------- 髪 ----------
-function capGeo(r, th = 0.56, tilt = -0.25) { return T(new THREE.SphereGeometry(r, 20, 12, 0, Math.PI * 2, 0, Math.PI * th), 0, 0, 0, tilt, 0, 0); }
 // 髪の毛の流れ（細い筋の明暗）
 let hairStreak = null;
 const hairMap = () => hairStreak ||= canvasTex(128, 256, (g, w, h) => {
@@ -63,33 +67,13 @@ const hairMap = () => hairStreak ||= canvasTex(128, 256, (g, w, h) => {
   const gl = g.createLinearGradient(0, 0, 0, h); gl.addColorStop(0.18, 'rgba(255,255,255,0)'); gl.addColorStop(0.28, 'rgba(255,255,255,0.35)'); gl.addColorStop(0.38, 'rgba(255,255,255,0)');
   g.fillStyle = gl; g.fillRect(0, 0, w, h);
 });
-function buildHair(h, av) {
-  const m = mat(av.hairColor, { map: hairMap(), r: 0.62 });
-  const a = (g) => { const o = M(g, m); h.add(o); return o; };
-  switch (av.hair) {
-    case 'none': return;
-    case 'short': a(capGeo(R * 1.06)); break;
-    case 'spiky': a(capGeo(R * 1.05)); for (let i = 0; i < 9; i++) { const ang = i * 0.7; a(T(cone(0.06, 0.16, 6), Math.cos(ang) * 0.12, R * 0.78, Math.sin(ang) * 0.12 - 0.03, Math.sin(ang) * 0.5, 0, -Math.cos(ang) * 0.5)); } break;
-    case 'sidepart': a(capGeo(R * 1.06)); a(T(sph(0.13, 12, 8), -0.08, R * 0.75, 0.1, 0, 0, 0.3, 1.3, 0.55, 0.9)); break;
-    case 'bob': a(capGeo(R * 1.1, 0.72, -0.35)); a(T(cyl(R * 1.1, R * 1.15, 0.2, 18, true), 0, -0.12, -0.02, 0, 0, 0, 1, 1, 0.95)); break;
-    case 'long': a(capGeo(R * 1.08, 0.62, -0.35)); a(T(rbox(0.46, 0.55, 0.16, 0.07), 0, -0.48, -0.16)); break;
-    case 'ponytail': a(capGeo(R * 1.06)); a(T(new THREE.CapsuleGeometry(0.07, 0.25, 4, 8), 0, -0.05, -0.32, 0.5)); a(T(sph(0.05, 8, 6), 0, 0.1, -0.27)); break;
-    case 'twintail': a(capGeo(R * 1.06)); for (const s of [-1, 1]) { a(T(new THREE.CapsuleGeometry(0.065, 0.26, 4, 8), s * 0.3, -0.1, -0.05, 0, 0, s * 0.35)); a(T(sph(0.05, 8, 6), s * 0.25, 0.08, -0.05)); } break;
-    case 'bun': a(capGeo(R * 1.06)); a(T(sph(0.11, 12, 10), 0, R * 1.05, -0.06)); break;
-    case 'afro': a(T(sph(0.36, 16, 12), 0, 0.08, -0.06)); break;
-    case 'mohawk': for (let i = 0; i < 6; i++) a(T(box(0.06, 0.16, 0.08), 0, R * 0.85 + Math.sin(i / 5 * Math.PI) * 0.04, 0.15 - i * 0.07, -0.3 + i * 0.12)); break;
-    case 'curly': a(capGeo(R * 1.04)); for (let i = 0; i < 16; i++) { const ang = i * 2.4, el = 0.3 + (i % 4) * 0.25; a(T(sph(0.07, 8, 6), Math.cos(ang) * Math.cos(el) * R * 1.05, Math.sin(el) * R * 1.05 + 0.02, Math.sin(ang) * Math.cos(el) * R * 1.05 - 0.04)); } break;
-    default: a(capGeo(R * 1.06));
-  }
-}
-
 // ---------- 被り物 ----------
 function buildHat(h, av, keep) {
   const hc = av.hatColor || '#ff6b35';
   const A = (g, m) => { const o = M(g, m); h.add(o); return o; };
   const top = R * 0.82;
   switch (av.hat) {
-    case 'cap': A(T(new THREE.SphereGeometry(R * 1.1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0, R * 0.18, 0), C(hc)); A(T(cyl(0.2, 0.2, 0.025, 16), 0, R * 0.22, 0.2, 0, 0, 0, 1, 1, 0.9), C(hc)); A(T(sph(0.025, 6, 4), 0, R * 1.28), C(hc)); break;
+    case 'cap': staffCap(h,hc); break;
     case 'beanie': A(T(new THREE.SphereGeometry(R * 1.1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0, R * 0.2, 0, 0, 0, 0, 1, 1.15, 1), C(hc, { r: 0.95 })); A(T(torus(R * 1.08, 0.045, 8, 20), 0, R * 0.22, 0, Math.PI / 2), C(hc, { r: 0.95 })); A(T(sph(0.08, 10, 8), 0, R * 1.5), C('#ffffff', { r: 1 })); break;
     case 'chef': A(T(cyl(R * 0.95, R * 0.95, 0.2, 18), 0, R * 0.55), C('#ffffff', { r: 0.9 })); for (let i = 0; i < 6; i++) A(T(sph(0.13, 10, 8), Math.cos(i) * 0.1, R * 0.55 + 0.25, Math.sin(i) * 0.1), C('#ffffff', { r: 0.9 })); break;
     case 'cowboy': A(T(cyl(0.42, 0.42, 0.025, 20), 0, R * 0.6, 0, 0, 0, 0, 1, 1, 0.85), C('#a0522d')); A(T(cyl(0.17, 0.2, 0.2, 14), 0, R * 0.6), C('#a0522d')); A(T(cyl(0.2, 0.2, 0.04, 14), 0, R * 0.62), C('#3b2a20')); break;
@@ -130,10 +114,11 @@ function buildHat(h, av, keep) {
 }
 function buildAcc(h, av) {
   const A = (g, m) => { const o = M(g, m, false); h.add(o); return o; };
-  const z = R * 1.06, y = 0.03;
+  const z = .268, y = -.005;
   switch (av.acc) {
-    case 'round': for (const s of [-1, 1]) A(T(torus(0.055, 0.009, 6, 16), s * 0.075, y, z), C('#222', { m: 0.5 })); A(T(box(0.04, 0.01, 0.01), 0, y, z + 0.01), C('#222')); break;
-    case 'sun': for (const s of [-1, 1]) A(T(rbox(0.11, 0.07, 0.02, 0.02), s * 0.075, y - 0.035, z), C('#111', { r: 0.1, m: 0.5 })); A(T(box(0.26, 0.012, 0.015), 0, y + 0.03, z), C('#111')); break;
+    case 'eyepatch': A(T(sph(.061,14,8),.091,y,z,0,0,0,1,1,.21),C('#292231'));A(T(box(.366,.017,.011),0,.018,.258,0,0,-.24),C('#292231'));break;
+    case 'round': for (const s of [-1, 1]) A(T(torus(0.066, 0.007, 6, 22), s * 0.091, y, z), C('#222', { m: 0.5 })); A(T(box(0.057, 0.01, 0.01), 0, y, z), C('#222')); break;
+    case 'sun': for (const s of [-1, 1]) A(T(rbox(0.148, 0.117, 0.02, 0.02), s * 0.09, y - 0.06, z), C('#111', { r: 0.1, m: 0.5 })); A(T(box(0.26, 0.012, 0.015), 0, y + 0.03, z), C('#111')); break;
     case 'star': for (const s of [-1, 1]) A(T(plane(0.14, 0.14), s * 0.08, y, z + 0.02), new THREE.MeshBasicMaterial({ map: starTex(), transparent: true })); break;
     case 'monocle': A(T(torus(0.055, 0.01, 6, 16), 0.075, y, z), C('#d4af37', { m: 0.9, r: 0.2 })); A(T(cyl(0.003, 0.003, 0.2, 4), 0.12, y - 0.2, z), C('#d4af37', { m: 0.9 })); break;
     case 'mask': A(new THREE.SphereGeometry(R * 1.02, 16, 8, Math.PI * 0.22, Math.PI * 0.56, Math.PI * 0.56, Math.PI * 0.24), C('#e3f2fd', { r: 0.9, side: THREE.DoubleSide })); break;
@@ -154,12 +139,10 @@ function starTex() { return tc.st ||= canvasTex(64, 64, (g) => emoji(g, '⭐', 3
 function sombreroTex() { return tc.so ||= canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#e9c46a'; g.fillRect(0, 0, w, h); const c = ['#e63946', '#2a9d8f', '#ffd23f']; for (let i = 0; i < 3; i++) { g.strokeStyle = c[i]; g.lineWidth = 5; g.beginPath(); g.arc(64, 64, 50 - i * 8, 0, 7); g.stroke(); } }); }
 function mushroomTex() { return tc.mu ||= canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#e63946'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; [[16, 16, 9], [52, 10, 7], [90, 20, 10], [30, 42, 7], [72, 44, 8], [112, 46, 6]].forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }); }); }
 function stripeTex(c) { return (tc['str' + c] ||= canvasTex(64, 64, (g, w, h) => { g.fillStyle = c; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; for (let y = 4; y < h; y += 16) g.fillRect(0, y, w, 7); })); }
-function jerseyTex(c) { return (tc['jer' + c] ||= canvasTex(128, 128, (g, w, h) => { g.fillStyle = c; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.font = '900 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('10', w / 2, h / 2); })); }
 
 // ---------- キャラクター本体 ----------
 // ---------- キャラクター本体（7頭身・肘/膝の関節つき） ----------
 export const EYE_COLORS = ['#5b3a24', '#2b1d16', '#3a6ea5', '#3f8f5a', '#8a6a3a', '#6b6b6b', '#8e44ad', '#c0392b'];
-const LIDS = { dot: 0.32, round: 0.22, happy: 0.6, sleepy: 0.56, sparkle: 0.24, wink: 0.32, angry: 0.44, cool: 0.47 };
 const capsule = (r, len, cs = 4, rs = 10) => new THREE.CapsuleGeometry(r, len, cs, rs);
 // 先細りの手足（上の太さ・ふくらみ・下の太さ）。カプセルの代わりに使うと筋肉のついた自然な形になる
 function limb(rTop, rMid, rBot, len, midAt = 0.35, rs = 12) {
@@ -173,7 +156,7 @@ function limb(rTop, rMid, rBot, len, midAt = 0.35, rs = 12) {
 export class Character {
   constructor(av, { lite = false, small = false, uniform = null } = {}) {
     this.av = sanitizeAvatar(av);
-    if (uniform) { this.av.top = 'apron'; this.av.topColor = '#ffffff'; this.av.apronColor = uniform; if (this.av.hat === 'none' || Math.random() < 0.5) { this.av.hat = 'cap'; this.av.hatColor = uniform; } }
+    if (uniform) { this.av.top = 'apron'; this.av.topColor = '#ffffff'; this.av.apronColor = uniform; if (this.av.hat === 'none') { this.av.hat = 'cap'; this.av.hatColor = uniform; } }
     this.root = new THREE.Group();
     this.body = new THREE.Group(); this.root.add(this.body);
     this.lite = lite;
@@ -186,141 +169,139 @@ export class Character {
   }
   _pv(name, parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); this[name] = g; this.parts[name] = new THREE.Group(); return this.parts[name]; }
   _build(small) {
-    const av = this.av;
-    const skin = C(av.skin, { r: 0.55 });
-    const topC = av.top === 'suit' ? '#2b2d42' : av.top === 'apron' ? '#ffffff' : av.topColor;
-    // 近くで見るキャラ（プレイヤー・店員）は布の織り目つき
-    const fab = !small && !this.lite;
-    const cloth = fab ? smat(surf('fabric'), topC, { r: 0.88 }) : C(topC, { r: 0.85 });
-    const pantsC = av.top === 'overalls' ? '#3d5a80' : av.top === 'suit' && av.bottom === 'pants' ? '#2b2d42' : av.bottomColor;
-    const pants = fab ? smat(surf('fabric'), pantsC, { r: 0.9 }) : C(pantsC, { r: 0.85 });
-    const shoe = C(av.shoeColor, { r: 0.5 }), sole = C('#2b2b2b', { r: 0.8 });
-    const A = (grp, g, m, x = 0, y = 0, z = 0) => { const o = M(g, m); o.position.set(x, y, z); grp.add(o); return o; };
-    const longSleeve = av.top === 'hoodie' || av.top === 'suit';
-    const torsoMat = av.top === 'stripe' ? mat('#ffffff', { map: stripeTex(av.topColor), r: 0.85 }) : av.top === 'jersey' ? mat('#ffffff', { map: jerseyTex(av.topColor), r: 0.8 }) : cloth;
-    const sleeveMat = av.top === 'stripe' ? torsoMat : cloth;
-
-    // 脚（太もも→ひざ→すね→くつ）
-    for (const [side, sx] of [['L', -1], ['R', 1]]) {
-      const th = this._pv('thigh' + side, this.body, sx * 0.095, 0.93, 0);
-      const legMat = av.bottom === 'skirt' || av.top === 'dress' ? skin : pants;
-      const bareThigh = legMat === skin || av.bottom === 'shorts';
-      A(th, bareThigh ? limb(0.07, 0.066, 0.052, 0.3, 0.3) : limb(0.074, 0.072, 0.06, 0.3, 0.3), legMat, 0, -0.21, 0);
-      if (av.bottom === 'shorts') { A(th, T(cyl(0.08, 0.086, 0.24, 12, true), 0, -0.25), pants); A(th, T(torus(0.086, 0.006, 5, 14), 0, -0.25, 0, Math.PI / 2), C(shade(pantsC, -0.12), { r: 0.85 })); }
-      const kn = this._pv('knee' + side, this[`thigh${side}`], 0, -0.43, 0);
-      const longPants = av.bottom === 'pants' || av.top === 'overalls';
-      const shinMat = longPants ? pants : skin;
-      // ズボンはまっすぐ、素足はふくらはぎのふくらみ
-      A(kn, longPants ? limb(0.062, 0.06, 0.055, 0.38, 0.3) : limb(0.054, 0.06, 0.036, 0.38, 0.28), shinMat, 0, -0.235, 0);
-      if (longPants && !small) A(kn, T(torus(0.054, 0.005, 5, 14), 0, -0.43, 0, Math.PI / 2), C(shade(pantsC, -0.12), { r: 0.9 })); // すその折り返し
-      if (!longPants && !small) A(kn, T(cyl(0.04, 0.042, 0.035, 12, true), 0, -0.455), C(av.shoeColor === '#ffffff' ? '#e8e8e8' : '#f4f4f4', { r: 0.9 })); // くつした
-      // 足首から先（くつ）は足首の関節につける
-      const an = this._pv('ankle' + side, this['knee' + side], 0, -0.45, 0);
-      A(an, T(rbox(0.105, 0.07, 0.25, 0.03), 0, -0.04, 0.045), shoe);
-      A(an, T(rbox(0.11, 0.02, 0.26, 0.008), 0, -0.05, 0.045), sole);
-      A(an, T(rbox(0.104, 0.024, 0.07, 0.01), 0, -0.048, -0.045), sole); // かかと
-      if (!small) {
-        A(an, T(sph(0.054, 12, 8), 0, -0.02, 0.13, 0, 0, 0, 1, 0.62, 1.1), shoe); // つま先の丸み
-        A(an, T(rbox(0.07, 0.012, 0.09, 0.004), 0, 0.017, 0.07, -0.25), C(shade(av.shoeColor, -0.12), { r: 0.6 })); // ベロ
-        for (let i = 0; i < 3; i++) A(an, T(box(0.06, 0.005, 0.008), 0, 0.01 - i * 0.006, 0.05 + i * 0.026, -0.25), C('#f4f4f4', { r: 0.7 })); // くつひも
-        A(an, T(cyl(0.056, 0.056, 0.012, 14, true), 0, 0, 0.005, 0, 0, 0, 1, 1, 1.05), shoe);
-        A(an, T(box(0.112, 0.008, 0.2), 0, -0.033, 0.06), C(shade(av.shoeColor, -0.2), { r: 0.6 })); // くつの縫い目
+    const av=this.av, type=av.top;
+    const light=small||this.lite;
+    const colors={apron:'#fff7e5',suit:'#28354a'};
+    const top=colors[type]||av.topColor;
+    const pc=type==='overalls'?'#365478':type==='suit'?'#28354a':av.bottomColor;
+    const full=type==='hoodie'||type==='suit', skirt=type==='dress'||(av.bottom==='skirt'&&type!=='overalls');
+    const pants=!skirt&&(av.bottom==='pants'||type==='overalls'), shorts=!skirt&&!pants;
+    const A=(parent,geo,m,x=0,y=0,z=0)=>{const o=M(geo,typeof m==='string'?C(m,{r:.75}):m);o.position.set(x,y,z);parent.add(o);return o};
+    const fabric=c=>light?C(c,{r:.75}):smat(surf('fabric'),c,{r:.82,ns:.3});
+    const skin=C(av.skin,{r:.75}),cloth=type==='stripe'?mat('#ffffff',{map:stripeTex(top),r:.8}):fabric(top);
+    const trim=shade(top,-.09),milk='#fff6e2',shoe=av.shoeColor,navy='#293449';
+    const path=(g,pts,r,c)=>A(g,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(x=>new THREE.Vector3(...x))),Math.max(3,pts.length*2),r,5),c);
+    const revolve=(g,pts,c,d=.75,arc=Math.PI)=>A(g,T(new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(r,y)),light?16:28,Math.PI*2-arc,arc*2),0,0,0,0,0,0,1,1,d),c);
+    const ring=(g,r,th,y,c,depth=1)=>A(g,T(torus(r,th,5,light?13:22),0,y,0,Math.PI/2,0,0,1,depth,1),c);
+    const dot=(g,x,y,z,r,c)=>A(g,T(sph(r,9,6),x,y,z,0,0,0,1,1,.55),c);
+    const rib=(g,w,h,d,r,x,y,z,c)=>A(g,rbox(w,h,d,r,1),c,x,y,z);
+    for(const [side,s] of [['L',-1],['R',1]]){
+      const leg=this._pv('thigh'+side,this.body,s*.099,.825,0);
+      const knee=this._pv('knee'+side,this['thigh'+side],0,-.373,0);
+      const foot=this._pv('ankle'+side,this['knee'+side],0,-.376,0);
+      A(leg,limb(.102,.096,pants?.076:.069,.33,.38),pants?pc:skin,0,-.18,0);
+      A(knee,limb(.075,pants?.08:.07,pants?.067:.047,.33,.38),pants?pc:skin,0,-.163,0);
+      if(shorts){A(leg,limb(.104,.11,.099,.18,.32),pc,0,-.09,0);A(leg,cyl(.11,.106,.12),pc,0,-.255);ring(leg,.103,.009,-.256,shade(pc,-.08))}
+      A(knee,cyl(pants?.075:.059,pants?.074:.059,pants?.056:.138,14),pants?shade(pc,.075):milk,0,-.361);
+      if(!pants)ring(knee,.057,.006,-.245,top);
+      rib(foot,.152,.039,.28,.018,0,-.075,.042,navy);
+      rib(foot,.158,.043,.284,.019,0,-.066,.042,milk);
+      rib(foot,.152,.105,.265,.047,0,-.037,.04,shoe);
+      A(foot,T(sph(.075,12,8),0,.032,.004,-.1,0,0,1,1,1.33),shoe);
+      rib(foot,.154,.023,.066,.008,0,.005,-.052,shade(shoe,-.19));
+      if(!light){
+        for(let i=0;i<3;i++)A(foot,T(cyl(.006,.006,.084,7),.042,.093-.012*i,.053+i*.026,0,0,Math.PI/2),milk);
+        path(foot,[[s*.076,.038,.038],[s*.077,.002,.079],[s*.074,.023,.109]],.009,trim);
       }
     }
-    // 胴体（回転体で胸・腰のくびれ）
-    const P = this._pv('torso', this.body, 0, 0.92, 0);
-    const prof = [[0, -0.03], [0.14, -0.02], [0.158, 0.05], [0.142, 0.17], [0.156, 0.29], [0.172, 0.4], [0.178, 0.45], [0.12, 0.505], [0.05, 0.53], [0, 0.535]];
-    const tg = new THREE.LatheGeometry(prof.map(([x, y]) => new THREE.Vector2(x, y)), 18, 0); tg.scale(1, 1, 0.64);
-    A(P, tg, torsoMat);
-    const pv = new THREE.LatheGeometry([[0, -0.05], [0.142, -0.04], [0.16, 0.02], [0.15, 0.1], [0, 0.11]].map(([x, y]) => new THREE.Vector2(x, y)), 18, 0); pv.scale(1, 1, 0.66);
-    A(P, pv, av.top === 'dress' ? cloth : pants);
-    for (const s of [-1, 1]) A(P, T(sph(0.07, 14, 8), s * 0.128, 0.462, -0.004, 0, 0, -s * 0.32, 1.5, 0.52, 0.86), torsoMat); // 首から肩へのライン
-    if (av.top !== 'dress' && av.bottom !== 'skirt') for (const s of [-1, 1]) A(P, T(sph(0.074, 12, 8), s * 0.064, -0.012, -0.058, 0, 0, 0, 1, 0.95, 0.8), pants); // おしり
-    if (['tshirt', 'stripe', 'jersey', 'hoodie'].includes(av.top) || !av.top) A(P, T(cyl(0.16, 0.168, 0.07, 18, true), 0, 0.045, 0, 0, 0, 0, 1, 1, 0.68), torsoMat); // シャツのすそ
-    if (av.top !== 'dress' && av.bottom !== 'skirt' && !small) {
-      const seam = C(shade(pantsC, -0.16), { r: 0.9 });
-      for (const s of [-1, 1]) A(P, T(box(0.05, 0.004, 0.004), s * 0.1, 0.035, 0.1, 0, s * 0.5, s * 0.55), seam); // ポケットの口
-      A(P, T(box(0.004, 0.07, 0.004), 0.012, 0.0, 0.106), seam); // 前の縫い目
+    const P=this._pv('torso',this.body,0,.826,0);
+    revolve(P,[[0,-.091],[.152,-.09],[.19,-.043],[.193,.042],[.153,.117],[0,.123]],skirt?cloth:pc,.743);
+    revolve(P,[[0,.008],[.185,.006],[.204,.023],[.203,.09],[.19,.16],[.201,.28],[.211,.359],[.201,.401],[.145,.441],[.074,.474],[0,.475]],cloth,.737);
+    if(skirt){
+      const sc=type==='dress'?top:pc;
+      revolve(P,[[.301,-.314],[.308,-.302],[.301,-.27],[.219,-.024],[.197,.068]],mat(sc,{side:THREE.DoubleSide,r:.77}),.81);
+      ring(P,.309,.008,-.289,shade(sc,.15),.81);
     }
-    if (av.bottom === 'skirt' || av.top === 'dress') A(P, new THREE.LatheGeometry([[0.255, -0.36], [0.262, -0.34], [0.205, -0.12], [0.152, 0.06]].map(([x, y]) => new THREE.Vector2(x, y)), 20, 0), mat(av.top === 'dress' ? topC : pantsC, { r: 0.85, side: THREE.DoubleSide }));
-    if (av.top !== 'dress') A(P, T(cyl(0.152, 0.152, 0.04, 18, true), 0, 0.07, 0, 0, 0, 0, 1, 1, 0.66), C('#3b2f2a', { r: 0.5 }));
-    if (av.top !== 'dress' && !small) { A(P, T(rbox(0.045, 0.034, 0.01, 0.004), 0, 0.073, 0.1), C('#c9a227', { r: 0.25, m: 0.85 })); for (const s of [-1, 1]) A(P, T(box(0.012, 0.05, 0.006), s * 0.07, 0.065, 0.098), C('#3b2f2a', { r: 0.5 })); }
-    // 襟まわり（Tシャツはリブ、えりの縫い目）
-    if (['tshirt', 'stripe', 'jersey'].includes(av.top) || !av.top) A(P, T(torus(0.068, 0.011, 6, 18), 0, 0.508, 0.012, Math.PI / 2 + 0.18, 0, 0, 1, 0.66, 1), C(shade(topC, -0.1), { r: 0.85 }));
-    if (av.top === 'tshirt' && !small) A(P, T(box(0.05, 0.004, 0.004), 0.07, 0.36, 0.113), C(shade(topC, -0.18), { r: 0.8 }));
-    if (av.top === 'hoodie') { A(P, T(torus(0.11, 0.05, 8, 18), 0, 0.5, -0.06, Math.PI / 2 + 0.35), cloth); A(P, T(rbox(0.2, 0.09, 0.03, 0.02), 0, 0.12, 0.09), C(shade(av.topColor, -0.08), { r: 0.9 })); for (const s of [-1, 1]) A(P, T(cyl(0.005, 0.005, 0.12, 4), s * 0.04, 0.34, 0.112), C('#ffffff')); }
-    if (av.top === 'apron') { const ac = C(av.apronColor || '#ff6b35', { r: 0.85 }); A(P, T(box(0.26, 0.52, 0.012), 0, -0.2, 0.108), ac); A(P, T(box(0.1, 0.06, 0.008), 0.05, 0.2, 0.116), C('#ffffff')); for (const s of [-1, 1]) A(P, T(box(0.025, 0.16, 0.012), s * 0.08, 0.33, 0.1, -0.1), ac); A(P, T(cyl(0.155, 0.155, 0.025, 18, true), 0, 0.12, 0, 0, 0, 0, 1, 1, 0.68), ac); }
-    if (av.top === 'suit') { A(P, T(cone(0.06, 0.18, 3), 0, 0.33, 0.1, Math.PI, 0, 0, 1, 1, 0.25), C('#ffffff')); A(P, T(box(0.03, 0.17, 0.012), 0, 0.29, 0.112), C('#c0392b')); for (let i = 0; i < 2; i++) A(P, T(sph(0.008, 6, 4), 0, 0.12 + i * 0.07, 0.104), C('#111')); }
-    if (av.top === 'overalls') { const d = C('#3d5a80', { r: 0.85 }); A(P, T(box(0.22, 0.2, 0.012), 0, 0.12, 0.103), d); for (const s of [-1, 1]) { A(P, T(box(0.035, 0.22, 0.012), s * 0.08, 0.3, 0.1, -0.12), d); A(P, T(sph(0.012, 6, 4), s * 0.08, 0.31, 0.112), C('#ffd166', { m: 0.8, r: 0.3 })); } }
-    if (av.top === 'jersey') A(P, T(torus(0.07, 0.012, 6, 16, Math.PI), 0, 0.5, 0.045, Math.PI / 2 + 0.25, 0, Math.PI), C('#ffffff'));
-    // 腕（肩→ひじ→手）
-    for (const [side, sx] of [['L', -1], ['R', 1]]) {
-      const sh = this._pv('shoulder' + side, this.torso, sx * 0.205, 0.44, 0);
-      A(sh, sph(0.058, 12, 8), sleeveMat, 0, -0.01, 0);
-      A(sh, limb(0.05, 0.048, 0.039, 0.18, 0.38), longSleeve ? sleeveMat : skin, 0, -0.14, 0);
-      if (!longSleeve) { A(sh, T(cyl(0.056, 0.052, 0.12, 12, true), 0, -0.12), sleeveMat); A(sh, T(torus(0.053, 0.007, 5, 14), 0, -0.12, 0, Math.PI / 2), C(shade(topC, -0.1), { r: 0.85 })); }
-      const el = this._pv('elbow' + side, this['shoulder' + side], 0, -0.27, 0);
-      A(el, limb(0.041, 0.042, 0.029, 0.18, 0.3), longSleeve ? sleeveMat : skin, 0, -0.125, 0);
-      if (longSleeve) A(el, T(cyl(0.041, 0.041, 0.03, 10), 0, -0.235), sleeveMat);
-      if (small) {
-        A(el, T(sph(0.042, 10, 8), 0, -0.27, 0.005, 0, 0, 0, 0.75, 1.15, 0.55), skin);
-        A(el, T(capsule(0.012, 0.035, 2, 6), sx * -0.03, -0.25, 0.022, 0.3, 0, sx * 0.5), skin);
-      } else {
-        // 手のひら＋指4本＋親指
-        A(el, T(rbox(0.058, 0.06, 0.026, 0.011), 0, -0.305, 0.004), skin);
-        A(el, T(sph(0.03, 10, 8), 0, -0.252, 0.004, 0, 0, 0, 1, 0.7, 0.6), skin);
-        for (let i = 0; i < 4; i++) {
-          const fx = -0.021 + i * 0.014, len = [0.026, 0.032, 0.03, 0.022][i];
-          A(el, T(capsule(0.0072, len, 2, 6), fx, -0.302 - len / 2, 0.006 + len * 0.16, 0.28 + i * 0.03, 0, 0), skin);
-        }
-        A(el, T(capsule(0.0085, 0.026, 2, 6), sx * -0.032, -0.28, 0.014, 0.35, 0, sx * 0.62), skin);
+    if(!['apron','overalls'].includes(type))ring(P,.205,.009,.036,trim,.74);
+    ring(P,.088,.017,.464,trim,.86);
+    if(type==='apron'||type==='overalls'){
+      const bib=type==='apron',ac=bib?(av.apronColor||av.topColor):pc;
+      const dark=shade(ac,-.097),gold='#f9b645';
+      const seam=shade(ac,.145);
+      revolve(P,[[.206,.015],[.21,.086],[.206,.143]],ac,.775);
+      if(bib){
+        const r=skirt?.31:.238;
+        revolve(P,[[r,-.22],[r-.006,-.18],[.217,.028],[.21,.105]],fabric(ac),.79,1.48);
+        revolve(P,[[r+.001,-.214],[r,-.203]],seam,.795,1.482);
+        for(const s of [-1,1])path(P,[[0,.091,-.164],[s*.077,.128,-.18],[s*.084,.069,-.187],[0,.09,-.174],[s*.058,-.01,-.167]],.016,ac);
       }
-    }
-    // 首と頭（頭は単位空間で作って縮小：帽子・髪と共通）
-    const NK = this._pv('neck', this.torso, 0, 0.52, 0);
-    A(NK, cyl(0.045, 0.05, 0.08, 10), skin);
-    const u = 0.4, hs = [0.9 * u, 1.12 * u, 1.0 * u];
-    const hg = new THREE.Group(); hg.position.set(0, 0.06 + R * hs[1], 0.008); hg.scale.set(...hs); NK.add(hg);
-    const coversHead = ['pumpkin', 'paperbag'].includes(av.hat);
-    if (!coversHead) {
-      A(hg, sph(R, small ? 22 : 30, small ? 16 : 22), mat('#ffffff', { map: faceTexture(av, small), r: 0.55 }));
-      for (const s of [-1, 1]) A(hg, T(sph(0.055, 10, 8), s * R * 0.96, -0.01, -0.01, 0, 0, 0, 0.38, 1, 0.66), skin);
-      if (!small) for (const s of [-1, 1]) A(hg, T(sph(0.03, 8, 6), s * 0.262, -0.012, -0.004, 0, 0, 0, 0.2, 0.72, 0.5), C(shade(av.skin, -0.14), { r: 0.6 })); // 耳の中のくぼみ
-      // 目（立体の目玉＋まぶた）
-      const eyeM = mat('#ffffff', { map: eyeTexture(av.eyeColor || '#5b3a24', av.eyes === 'sparkle'), r: 0.15 });
-      for (const s of [-1, 1]) {
-        const ex = s * 0.085, ey = 0.03, ez = 0.198;
-        A(hg, sph(0.042, 16, 12), eyeM, ex, ey, ez);
-        let k = LIDS[av.eyes] ?? 0.32;
-        if (av.eyes === 'wink' && s > 0) k = 0.97;
-        const lid = M(new THREE.SphereGeometry(0.0455, 16, 8, 0, Math.PI * 2, 0, Math.PI * k), skin);
-        lid.position.set(ex, ey, ez); lid.rotation.x = 0.25;
-        if (av.eyes === 'angry') lid.rotation.z = -s * 0.38;
-        hg.add(lid);
-        if (av.eyes === 'happy') { const lo = M(new THREE.SphereGeometry(0.0455, 16, 6, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.38), skin); lo.position.set(ex, ey, ez); hg.add(lo); }
-        // まつげのライン
-        A(hg, T(torus(0.043, 0.006, 4, 12, Math.PI * 0.9), ex, ey + 0.004, ez + 0.006, -0.5 + (k - 0.32) * 1.6, 0, Math.PI * 0.05), C('#2a1d18', { r: 0.6 }));
-        if (av.brow !== 'none') {
-          const tilt = av.eyes === 'angry' ? s * 0.42 : av.eyes === 'sleepy' ? -s * 0.15 : -s * 0.08;
-          A(hg, T(rbox(0.085, av.brow === 'thick' ? 0.026 : 0.016, 0.022, 0.007), ex, 0.105 + (av.eyes === 'round' ? 0.012 : 0), 0.212, -0.2, 0, tilt), C(shade(av.hairColor || '#3b2a20', -0.08), { r: 0.8 }));
-        }
+      revolve(P,[[.212,.091],[.204,.153],[.213,.261],[.217,.367]],fabric(ac),.781,.718);
+      for(const s of [-1,1]){
+        path(P,[[s*.11,.341,.142],[s*.117,.41,.102],[s*.138,.448,.006],[s*.126,.405,-.102],[s*.035,.241,-.148],[-s*.099,.116,-.143]],.021,ac);
+        dot(P,s*.111,.342,.154,.015,gold);
       }
-      // 鼻
-      A(hg, T(sph(0.034, 10, 8), 0, -0.035, 0.232, 0, 0, 0, 0.72, 1.05, 0.9), skin);
-      A(hg, T(capsule(0.016, 0.06, 3, 6), 0, 0.005, 0.226, 0.25), skin);
-      try { if (!(['astronaut', 'bear', 'dino', 'frog'].includes(av.hat) && av.hair !== 'none') || av.hat === 'astronaut') buildHair(hg, av); } catch (e) { console.warn('hair', e); }
-      try { buildAcc(hg, av); } catch (e) { console.warn('acc', e); }
+      rib(P,.204,.088,.019,.009,0,.053,.172,dark);
+      rib(P,.207,.014,.021,.006,0,.134,.173,seam);
+      rib(P,.012,.082,.008,.003,-.059,.119,.177,navy);
+      rib(P,.011,.054,.008,.003,-.039,.133,.178,'#ffd15a');
+      rib(P,.122,.061,.013,.005,.015,.237,.17,milk);
+      badge(P,-.013,.266,.18,.026,'#e94529');
+      rib(P,.043,.009,.005,.002,.041,.26,.179,navy);
+    }else if(type==='hoodie'){
+      A(P,T(torus(.132,.058,10,20),0,.421,-.078,Math.PI/2+.5),cloth);
+      rib(P,.255,.104,.058,.026,0,.08,.132,trim);
+      for(const s of [-1,1]){
+        path(P,[[s*.044,.462,.081],[s*.055,.402,.153],[s*.044,.296,.163]],.006,milk);
+        A(P,cyl(.008,.008,.029,6),navy,s*.044,.282,.163);
+      }
+    }else if(type==='suit'){
+      for(const s of [-1,1]){
+        A(P,T(rbox(.056,.205,.017,.007,1),s*.015,.216,.156,-.185,0,-s*.45),shade(top,.07));
+        A(P,T(rbox(.061,.085,.02,.008,1),s*.036,.364,.139,-.34,0,-s*.46),milk);
+      }
+      rib(P,.036,.146,.02,.009,0,.259,.152,'#bd343c');dot(P,0,.405,.153,.023,'#a92732');
+      for(let i=0;i<2;i++)dot(P,0,.084+i*.072,.151,.012,'#b99353');
+    }else if(type==='jersey'){
+      for(const s of [-1,1])path(P,[[s*.081,.455,.042],[s*.141,.434,.034],[s*.211,.41,0]],.013,milk);
+      rib(P,.036,.135,.013,.006,-.049,.235,.159,milk);
+      A(P,T(torus(.043,.012,6,18),.035,.301,.162,0,0,0,1,1.46,1),milk);
+    }else if(type==='dress'){
+      ring(P,.201,.022,.084,milk,.75);
+      for(const s of [-1,1])A(P,T(sph(.043),s*.047,.101,.176,0,0,s*.27,1.2,.78,.51),trim);
+      dot(P,0,.098,.197,.023,trim);
+      for(let i=0;i<3;i++)dot(P,0,.226+i*.064,.155,.013,milk);
+    }else if(type==='tshirt'){
+      A(P,T(rbox(.095,.094,.012,.006,1),.074,.244,.145,0,.302),trim);
+      A(P,T(box(.096,.012,.015),.074,.325,.146,0,.302),milk);
+      badge(P,.069,.279,.159,.026,milk);
     }
-    const keep = [];
-    try { buildHat(hg, av, keep); } catch (e) { console.warn('hat', av.hat, e); }
-    for (const k2 of keep) hg.remove(k2);
-    // まばたき用のまぶた（ふだんは隠しておき、ときどき一瞬だけ出す）
-    let blinkLids = null;
-    if (!coversHead && !this.lite && !small) {
-      const gs = [-1, 1].map((s) => { const g = new THREE.SphereGeometry(0.0468, 14, 10); g.translate(s * 0.085, 0.03, 0.198); return g; });
-      blinkLids = M(merge(gs), C(av.skin, { r: 0.55 }), false);
-      blinkLids.visible = false;
+    for(const [side,s] of [['L',-1],['R',1]]){
+      const sh=this._pv('shoulder'+side,this.torso,s*.207,.36,0);
+      const el=this._pv('elbow'+side,this['shoulder'+side],0,-.258,0);
+      A(sh,limb(.083,.076,.057,.207),full?top:skin,0,-.135,0);
+      A(sh,limb(.084,.089,.076,full?.152:.086),cloth,0,-.046,0);
+      if(!full){A(sh,cyl(.085,.083,.069,16),cloth,0,-.15,0);ring(sh,.081,.009,-.146,type==='jersey'?milk:trim)}
+      A(el,limb(.058,.059,full?.053:.042,.203,.24),full?top:skin,0,-.107,0);
+      if(full)A(el,cyl(.059,.056,.043,12),trim,0,-.232,0);
+      A(el,T(sph(.058,12,8),0,-.263,.009,0,0,0,.83,1.17,.78),skin);
+      if(!light)for(let i=0;i<4;i++)A(el,T(capsule(.012,.029,2,6),i*.021-.031,-.313+.004*Math.abs(1.5-i),.014,-.38),skin);
+      A(el,T(capsule(.019,.034,3,7),-.042*s,-.266,.037,-.45,0,-s*.47),skin);
     }
+    const NK=this._pv('neck',this.torso,0,.458,0);
+    A(NK,cyl(.071,.067,.096,16),skin);
+    const hs=[.75,.78,.747];
+    const hg=new THREE.Group();hg.position.set(0,.231,.013);hg.scale.set(...hs);NK.add(hg);
+    const coversHead=['pumpkin','paperbag'].includes(av.hat);
+    if(!coversHead){
+      A(hg,headGeo(light),mat('#fff',{map:faceTexture(av,small),r:.8}));
+      for(const s of [-1,1]){
+        A(hg,T(sph(.052,12,9),s*.245,-.036,.015,0,0,s*.21,.63,1,.65),skin);
+        A(hg,T(sph(.029,10,6),s*.255,-.038,.039,0,0,s*.24,.58,1,.58),shade(av.skin,-.105));
+      }
+      brows(hg,av);
+      A(hg,T(sph(.023,12,8),0,-.056,.242,0,0,0,1.01,.82,.77),shade(av.skin,-.035));
+      if(!['bear','dino','frog'].includes(av.hat))sculptHair(hg,av,hairMap(),light);
+      buildAcc(hg,av);
+      const eyeGroup=new THREE.Group();eyeGroup.position.copy(hg.position);eyeGroup.scale.copy(hg.scale);
+      this.blink=makeEyes(av);this.blinkT=1.5+Math.random()*3;
+      eyeGroup.add(this.blink);this.neck.add(eyeGroup);
+    }
+    const keep=[];
+    const brimLift={cap:.025,beanie:.072,propeller:.052,viking:.067,frog:.042,bear:.037,dino:.03,hachimaki:.03,kabuto:.028}[av.hat]||0;
+    const firstHat=hg.children.length;
+    buildHat(hg,av,keep);
+    for(const piece of hg.children.slice(firstHat))piece.position.y+=brimLift;
+    for(const k2 of keep)hg.remove(k2);
     // 頭の部品は neck の parts へ移す
     this.parts.neck.add(hg);
     // 部位ごとに結合（単色は頂点カラーでまとめる）
@@ -334,13 +315,10 @@ export class Character {
       const holder = new THREE.Group(); holder.position.copy(hg.position); holder.scale.copy(hg.scale);
       holder.add(k2); this.neck.add(holder); if (k2.userData.spin) this.spin.push(k2);
     }
-    if (blinkLids) {
-      const holder = new THREE.Group(); holder.position.copy(hg.position); holder.scale.copy(hg.scale);
-      holder.add(blinkLids); this.neck.add(holder); this.blink = blinkLids; this.blinkT = 1 + Math.random() * 3;
-    }
+    this.parts = null;
     this.head = this.neck;
     this.armL = this.elbowL; this.armR = this.elbowR; // かご・荷物の取り付け先
-    this.root.traverse((o) => { if (o.isMesh) { o.castShadow = !this.lite; o.receiveShadow = false; } });
+    this.root.traverse((o) => { if (o.isMesh) { o.castShadow = !this.lite && o!==this.blink && !o.material.transparent; o.receiveShadow = false; } });
   }
   setName(text, color) {
     if (this.nameSprite) { this.nameSprite.material.map.dispose(); this.nameSprite.material.dispose(); this.root.remove(this.nameSprite); this.nameSprite = null; }
@@ -367,34 +345,48 @@ export class Character {
   update(dt) {
     this.t += dt;
     const a = this.anim, walk = a === 'walk';
-    if (walk) this.phase += dt * (4.6 + this.speed * 3.8);
+    if (walk) this.phase += dt * Math.min(15, 3.7 + this.speed * 2.53);
     const s = walk ? Math.sin(this.phase) : 0;
     const k = Math.min(1, dt * 12);
     const to = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * k; };
-    // 脚
-    to(this.thighL, 'x', -s * 0.55); to(this.thighR, 'x', s * 0.55);
-    to(this.kneeL, 'x', walk ? 0.08 + Math.max(0, Math.sin(this.phase - 1.1)) * 0.95 : 0.04);
-    to(this.kneeR, 'x', walk ? 0.08 + Math.max(0, Math.sin(this.phase + Math.PI - 1.1)) * 0.95 : 0.04);
-    // 足首：前に出した足はつま先が上がり、けり出す足はつま先が下がる
-    if (this.ankleL) { to(this.ankleL, 'x', walk ? Math.sin(this.phase - 0.35) * 0.24 : 0); to(this.ankleR, 'x', walk ? -Math.sin(this.phase - 0.35) * 0.24 : 0); }
+    // Contact, push-off and recovery. Compensate for knee bend at the hip.
+    this.stride = (this.stride || 0) + ((walk ? Math.min(1.24,.45+this.speed*.22) : 0)-(this.stride || 0))*k;
+    let drop=1;
+    for(const side of ['L','R']){
+      const phase=this.phase+(side==='R'?Math.PI:0);
+      const swing=Math.sin(phase),lift=Math.max(0,Math.cos(phase)),weight=this.stride;
+      const bend=.05+weight*(.11+.84*lift*lift);
+      const hip=-swing*.43*weight-bend*.53;
+      const ankle=-hip-bend+(.31*lift-.13*swing)*weight;
+      this['thigh'+side].rotation.x=hip;
+      this['knee'+side].rotation.x=bend;
+      this['ankle'+side].rotation.x=ankle;
+      drop=Math.min(drop,.373*(1-Math.cos(hip))+.376*(1-Math.cos(hip+bend)));
+    }
+    this.body.position.y=-drop*this.av.height;
+    this.body.position.x=walk?.019*Math.cos(this.phase):0;
     // 腕
     // 前にふる腕はひじが少し曲がる
-    let sl = s * 0.42, sr = -s * 0.42, el = -0.2 - Math.max(0, -s) * 0.28, er = -0.2 - Math.max(0, s) * 0.28, zl = -0.07, zr = 0.07;
+    let sl = s * 0.42, sr = -s * 0.42, el = -0.2 - Math.max(0, -s) * 0.28, er = -0.2 - Math.max(0, s) * 0.28, zl = -.136, zr = .136;
     if (!walk) { const b = Math.sin(this.t * 1.5) * 0.03; sl = b; sr = -b; el = -0.12; er = -0.12; }
     if (this.carry) { sl = sr = -1.05; el = er = -0.75; zl = 0.18; zr = -0.18; }
     else if (a === 'reach') { sr = -1.4 + Math.sin(this.t * 6) * 0.2; er = -0.25; sl = -0.15; }
     else if (a === 'scan') { sr = -0.55; er = -1.05 + Math.sin(this.t * 7) * 0.25; sl = -0.45; el = -0.95; }
-    else if (a === 'wave') { sr = -0.15; zr = 2.55; er = -0.6 + Math.sin(this.t * 9) * 0.45; }
+    else if (a === 'wave') { sr = -.12; zr = 2.32 + Math.sin(this.t*5.8)*.2; er = -.37; }
+    if(this.basket?.visible){zl=-.32;sl=-.13+s*.075;el=-.24;}
     to(this.shoulderL, 'x', sl); to(this.shoulderR, 'x', sr); to(this.elbowL, 'x', el); to(this.elbowR, 'x', er);
     to(this.shoulderL, 'z', zl); to(this.shoulderR, 'z', zr);
     // 体
-    this.body.position.y = walk ? Math.abs(Math.cos(this.phase)) * 0.028 : Math.sin(this.t * 2) * 0.004;
-    to(this.torso, 'y', s * 0.07); to(this.torso, 'x', walk ? 0.04 : 0);
+    to(this.neck,'x',a==='scan'?.34:a==='reach'?.16:walk?-.045:.014*Math.sin(this.t*1.1));
+    to(this.neck,'z',a==='wave'?.09:Math.sin(this.t*.74)*.025);
+    to(this.torso, 'y', s * 0.07); to(this.torso,'x',a==='reach'?.14:a==='scan'?.09:this.carry?-.064:walk?.07:0);
     to(this.torso, 'z', walk ? Math.sin(this.phase) * 0.022 : Math.sin(this.t * 0.45) * 0.01); // 体重の移動で少し左右にゆれる
     this.torso.scale.y = 1 + (walk ? 0 : Math.sin(this.t * 1.7) * 0.006); // 呼吸
     if (this.blink) {
       this.blinkT -= dt;
-      if (this.blinkT <= 0) { this.blink.visible = true; if (this.blinkT <= -0.11) { this.blink.visible = false; this.blinkT = 2 + Math.random() * 4.5; } }
+      const t = Math.max(0,-this.blinkT);
+      this.blink.morphTargetInfluences[0] = Math.max(0, Math.sin(Math.min(1,t/.165)*Math.PI));
+      if (t >= .165) this.blinkT = 2.3 + Math.random()*3.4;
     }
     to(this.neck, 'y', !walk && a === 'idle' ? Math.sin(this.t * 0.7) * 0.2 : -s * 0.05);
     for (const sp of this.spin) sp.rotation.y += dt * 14;

@@ -10,13 +10,12 @@ const C = (c, o = {}) => mat(c, { r: 0.7, ...o });
 const WALL_H = 4.6, CEIL = 3.8;
 // 壁テクスチャ1枚の実寸（m）
 const PT = 2.4, BTU = 1.0, BTV = 1.15, WT = 1.2;
-let hazardStripe = null;
-const stripeTex = () => hazardStripe ||= canvasTex(128, 128, (c, w, h) => { c.fillStyle = '#ffcc00'; c.fillRect(0, 0, w, h); c.fillStyle = '#1d1d1d'; for (let i = -2; i < 4; i++) { c.beginPath(); c.moveTo(i * 64, h); c.lineTo(i * 64 + 32, h); c.lineTo(i * 64 + 32 + h, 0); c.lineTo(i * 64 + h, 0); c.fill(); } }, { repeat: [1, 1] });
+import { mural } from './murals.js';
 // 床・天井の面を広げてもタイルの大きさが変わらないように UV を伸ばす（元は幅30m用）
 function uvScale(g, su, sv = 1) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); uv.needsUpdate = true; return g; }
 const WS = () => (BUILDING.maxX - BUILDING.minX) / 30;
 function wallMats() {
-  return { paint: smat(surf('wall'), 0xffffff, { r: 0.85 }), base: mat(0x4a4f56, { r: 0.6 }), wains: smat(surf('wainscot'), 0xffffff, { r: 0.5 }), rail: mat(0x7d858e, { r: 0.45, m: 0.2 }), cove: mat(0xf4f3ef, { r: 0.6 }) };
+  return { paint: smat(surf('wall'), 0xffefd6, { r: 0.85 }), base: mat(0x194549, { r: 0.6 }), wains: smat(surf('wainscot'), 0x188f85, { r: 0.5 }), rail: mat(0xe4a556, { r: 0.45, m: 0.2 }), cove: mat(0xf4f3ef, { r: 0.6 }) };
 }
 // 室内の壁：塗装＋腰壁（羽目板）＋見切り＋巾木＋天井の回り縁
 function interiorWall(g, mats, w, h, d, cx, y, cz) {
@@ -52,7 +51,7 @@ export class World {
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: { top: { value: new THREE.Color('#4f9ee8') }, mid: { value: new THREE.Color('#c4e4f7') }, bot: { value: new THREE.Color('#e9e6dc') }, sunDir: { value: new THREE.Vector3(0.3, 0.8, 0.4).normalize() } },
       vertexShader: 'varying vec3 vp; void main(){ vp = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 sunDir; varying vec3 vp; void main(){ float h = vp.y; vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.55)) : mix(mid, bot, min(1.0, -h * 4.0)); float s = max(dot(normalize(vp), normalize(sunDir)), 0.0); c += vec3(1.0, 0.9, 0.7) * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.12); gl_FragColor = vec4(c, 1.0); #include <colorspace_fragment> }',
+      fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 sunDir; varying vec3 vp; void main(){ float h = vp.y; vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.55)) : mix(mid, bot, min(1.0, -h * 4.0)); float s = max(dot(normalize(vp), normalize(sunDir)), 0.0); c += vec3(1.0, 0.9, 0.7) * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.12); gl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n}',
     });
     this.sky = new THREE.Mesh(g, this.skyMat); this.sky.renderOrder = -10;
     this.scene.add(this.sky);
@@ -192,12 +191,12 @@ export class World {
     const Rt = this.root;
     // 床：売り場はタイル、倉庫はコンクリート、パソコン室は木（重ならないように分けて敷く）
     const SW = SALES_X1 - L, SD = FZ - BACK_Z;
-    const floor = add(Rt, uvScale(T(plane(SW, SD), (L + SALES_X1) / 2, 0.003, CZ, -Math.PI / 2), SW / 30, SD / 10), smat(surf('floor'), 0xffffff, { r: 0.85, env: 0.9 })); floor.castShadow = false;
+    const floor = add(Rt, uvScale(T(plane(SW, SD), (L + SALES_X1) / 2, 0.003, CZ, -Math.PI / 2), SW / 30, SD / 10), smat(surf('floor'), 0xfff4e4, { r: 0.69, env: 0.58 })); floor.castShadow = false;
     const KW = STRIP.x1 - STRIP.x0, KD = MANAGER.z0 - BACK_Z;
     const fl2 = add(Rt, uvScale(T(plane(KW, KD), (STRIP.x0 + STRIP.x1) / 2, 0.004, (BACK_Z + MANAGER.z0) / 2, -Math.PI / 2), KW / 30, KD / 8), smat(surf('concrete'), 0xffffff, { r: 0.85 })); fl2.castShadow = false;
     const fl3 = add(Rt, T(plane(MANAGER.x1 - MANAGER.x0, MANAGER.z1 - MANAGER.z0), (MANAGER.x0 + MANAGER.x1) / 2, 0.006, (MANAGER.z0 + MANAGER.z1) / 2, -Math.PI / 2), smat(surf('wood'), 0xd8c0a0, { r: 0.55 })); fl3.castShadow = false;
     const brick = smat(surf('brickW'), 0xffffff, { r: 0.9 });
-    const paint = smat(surf('wall'), 0xffffff, { r: 0.85 });
+    const paint = smat(surf('wall'), 0xffefd6, { r: 0.85 });
     const trim = C(0x2f343a, { r: 0.4, m: 0.5 });
     const wm = wallMats();
     // 外壁（内側=塗装＋腰壁 外側=レンガ＋石の基礎）
@@ -228,7 +227,7 @@ export class World {
     const dcz = (DOCK.z0 + DOCK.z1) / 2;
     add(g, T(cyl(0.22, 0.22, DOCK.z1 - DOCK.z0 + 0.2, 16), R + 0.3, 2.8, dcz, Math.PI / 2, 0, 0), C(0x9ea7b0, { r: 0.4, m: 0.6 }));
     for (const z of [DOCK.z0 + 0.2, DOCK.z1 - 0.2]) add(g, T(box(0.15, 0.4, 0.25), R + 0.2, 0.3, z), C(0x111111, { r: 0.9 }));
-    add(g, T(plane(2.4, 0.5), R + 0.2, 3.35, dcz, 0, Math.PI / 2), basic(signTexture('搬入口', { w: 512, h: 128, bg: '#3a3f45', fg: '#ffd23f', radius: 16 })));
+    add(g, T(plane(2.4, 0.5), R + 0.2, 3.35, dcz, 0, Math.PI / 2), basic(signTexture('搬入口', { w: 512, h: 128, bg: '#104f50', fg: '#ffefbf', radius: 16 })));
     // パソコン室の正面の壁（外はレンガ。中はボードを掛ける壁）
     wall(STRIP.x0, R, FZ - 0.12, FZ + 0.12, WALL_H, 0, [0, 1]);
     add(g, T(plane(2.6, 0.62), (MANAGER.x0 + MANAGER.x1) / 2, 3.35, FZ + 0.16), basic(signTexture('STAFF ROOM', { w: 768, h: 184, bg: '#3a3f45', fg: '#ffffff', emojiL: '💻', radius: 24 })));
@@ -319,8 +318,6 @@ export class World {
     this.dynamic.clear();
     const D = this.dynamic, g = new THREE.Group();
     const wm = wallMats(), paint = wm.paint, base = wm.base;
-    const ply = smat(surf('plywood'), 0xffffff, { r: 0.85 }), stripe = mat(0xffffff, { map: stripeTex(), r: 0.7 });
-    const partSign = basic(signTexture('🚧 拡張予定地', { w: 768, h: 192, bg: '#2b2f33', fg: '#ffd23f', radius: 28 }));
     // 看板
     const sign = M(T(plane(9, 1.3), 0, 3.3, 6.29), basic(signTexture(store.name, { w: 1536, h: 220, bg: store.color, fg: '#ffffff', stroke: shade(store.color, -0.25), emojiL: '🛒', radius: 50, shine: true })), false);
     D.add(sign);
@@ -334,19 +331,35 @@ export class World {
       const cx = (w.minX + w.maxX) / 2, cz = (w.minZ + w.maxZ) / 2, sx = w.maxX - w.minX, sz = w.maxZ - w.minZ;
       if (w.type === 'inner') interiorWall(g, wm, sx, CEIL, sz, cx, 0, cz);
       else if (w.type === 'part') {
-        // 仮設の合板の壁＋足元のトラ柄＋「拡張予定地」の札
-        add(g, wuv(T(box(sx, CEIL, sz), cx, 0, cz), 1.2, 2.4), ply);
-        add(g, wuv(T(box(sx + (sx < sz ? 0.01 : 0.012), 0.3, sz + (sz < sx ? 0.01 : 0.012)), cx, 0.02, cz), 0.5), stripe);
-        const len = Math.max(sx, sz);
-        for (let k = 0; k < Math.max(1, Math.floor(len / 5)); k++) for (const sd of [1, -1]) {
-          const off = -len / 2 + (k + 0.5) * len / Math.max(1, Math.floor(len / 5));
-          const pl = M(T(plane(2.2, 0.55), 0, 0), partSign, false);
-          if (w.axis === 'x') { pl.position.set(cx + off, 1.75, cz + sd * (sz / 2 + 0.006)); pl.rotation.y = sd > 0 ? 0 : Math.PI; }
-          else { pl.position.set(cx + sd * (sx / 2 + 0.006), 1.75, cz + off); pl.rotation.y = sd > 0 ? Math.PI / 2 : -Math.PI / 2; }
-          D.add(pl);
+        interiorWall(g,wm,sx,CEIL,sz,cx,0,cz);
+        const len=Math.max(sx,sz), count=Math.max(1,Math.round(len/5)), horizontal=w.axis==='x';
+        for(let k=0;k<count;k++) {
+          const off=-len/2+(k+.5)*len/count;
+          const x=cx+(horizontal?off:0),z=cz+(horizontal?0:off);
+          const variant=((Math.floor(x/5)+Math.floor(z/5))%3+3)%3;
+          const width=len/count-.44, height=width*.375;
+          add(g, T(box(horizontal?width+.08:sx+.028,height+.08,horizontal?sz+.028:width+.08),x,2.44-height/2-.04,z),wm.rail);
+          for(const sd of [1,-1]){
+            const yaw=horizontal?(sd===1?0:Math.PI):sd*Math.PI/2;
+            add(g,T(plane(width,height),x+(horizontal?0:sd*(sx/2+.018)),2.44,z+(horizontal?sd*(sz/2+.018):0),0,yaw),basic(mural(variant)));
+          }
         }
       }
-      else if (w.type === 'pillar') { add(g, wuv(T(rbox(0.44, CEIL, 0.44, 0.02), cx, 0, cz), PT), paint); add(g, T(box(0.48, 0.14, 0.48), cx, 0, cz), base); add(g, T(box(0.47, 0.05, 0.47), cx, 1.12, cz), wm.rail); }
+      else if (w.type === 'pillar') { add(g, wuv(T(rbox(0.44, CEIL, 0.44, 0.02), cx, 0, cz), PT), paint); add(g, T(box(0.48, 0.14, 0.48), cx, 0, cz), base); add(g, T(box(0.47, 0.05, 0.47), cx, 1.12, cz), wm.rail);
+        add(g, wuv(T(box(.451,.98,.451),cx,.14,cz),WT), wm.wains);
+        add(g, T(box(.48,.1,.48),cx,CEIL-.18,cz),wm.rail);
+        if(Math.abs(cx)<.1 && Math.abs(cz-1)<.1){
+          this.guide ||= basic(canvasTex(384,464,(c,W,H)=>{
+            c.fillStyle='#124f4e';c.fillRect(0,0,W,H);
+            c.lineWidth=7;c.strokeStyle='#ffcf66';c.strokeRect(10,10,W-20,H-20);
+            c.fillStyle='#ffcf66';c.textAlign='center';c.font='900 31px '+FONT;c.fillText('M A R T  M A T E S',192,65,315);
+            c.fillStyle='#fff7de';c.font='900 75px '+FONT;c.fillText('倉 庫',192,163);
+            c.font='900 53px '+FONT;c.fillText('パソコン室',192,237,333);
+            c.beginPath();c.lineWidth=35;c.lineJoin='round';c.lineCap='round';c.strokeStyle='#ffcf66';
+            c.moveTo(95,340);c.lineTo(289,340);c.moveTo(222,278);c.lineTo(289,340);c.lineTo(222,402);c.stroke();
+          }));
+          add(g,T(plane(.391,.473),cx,1.597,cz+.225),this.guide);
+        } }
     }
     // 倉庫入口の上の壁とのれん・表示
     const strip = new THREE.MeshStandardMaterial({ color: 0xd8eef7, transparent: true, opacity: 0.32, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false });
@@ -354,7 +367,7 @@ export class World {
       if (!doorOpen(store, s)) continue; // 出入口は倉庫1の1つだけ
       const cz = (s.door[0] + s.door[1]) / 2, w = s.door[1] - s.door[0];
       add(g, wuv(T(box(0.24, CEIL - 2.5, w), STRIP.x0, 2.5, cz), PT), paint);
-      add(g, T(plane(1.6, 0.36), STRIP.x0 - 0.13, 2.75, cz, 0, -Math.PI / 2), basic(signTexture(s.r === 1 ? '倉庫・パソコン室' : 'STAFF ONLY', { w: 512, h: 128, bg: '#3a3f45', fg: '#ffd23f', radius: 20 })));
+      add(g, T(plane(1.6, 0.36), STRIP.x0 - 0.13, 2.75, cz, 0, -Math.PI / 2), basic(signTexture(s.r === 1 ? '倉庫・パソコン室' : 'STAFF ONLY', { w: 512, h: 128, bg: '#104f50', fg: '#ffefbf', radius: 20 })));
       for (let z = s.door[0] + 0.12; z < s.door[1]; z += 0.22) { const st = M(T(plane(0.2, 2.35), STRIP.x0, 1.27, z, 0, Math.PI / 2 + 0.12), strip, false); st.userData.noRay = true; D.add(st); }
     }
     // パソコン室の出入口（倉庫側）の上の壁と表示

@@ -75,8 +75,9 @@ export function evictOldShop(keep) {
 export function saveProfileLocal(p) {
   p.updated = Date.now();
   const json = JSON.stringify(p);
+  const storage=ls(); if (!storage) return false;
   for (let tries = 0; tries < 20; tries++) {
-    try { ls()?.setItem(KEY, json); return true; } catch (e) { if (!evictOldShop(null)) { console.warn('保存できません', e); return false; } }
+    try { storage.setItem(KEY, json); return true; } catch (e) { if (!evictOldShop(null)) { console.warn('保存できません', e); return false; } }
   }
   return false;
 }
@@ -88,7 +89,7 @@ export async function syncUp(cloud, p) {
   if (!cloud.configured) return { ok: false, reason: 'Firebase未設定' };
   try {
     const data = { ...p }; delete data.synced;
-    await cloud.saveProfile(p.code, data);
+    if (!await cloud.saveProfile(p.code, data)) return {ok:false,reason:cloud.error || 'オフラインです'};
     p.synced = Date.now();
     saveProfileLocal(p);
     return { ok: true };
